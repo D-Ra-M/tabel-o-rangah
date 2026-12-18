@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import net.zetetic.database.DatabaseErrorHandler
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 import ru.dram.tabel.nativeapp.security.DeviceKeys
 import java.io.File
 import java.nio.file.Files
@@ -42,7 +45,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
 
     private fun encrypted(file: String, key: ByteArray) =
         Room.databaseBuilder(context, TabelDatabase::class.java, file)
-            .openHelperFactory(SupportOpenHelperFactory(key.copyOf()))
+            .openHelperFactory(VaultFactory(key.copyOf()))
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
 
@@ -87,5 +90,22 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
     private companion object {
         val TABLES =
             listOf("folders", "sheets", "participants", "grades", "photos", "folder_locks", "drafts", "history")
+    }
+}
+
+// The library default can delete a corrupt database. Propagate the error without resetting user data.
+private class VaultFactory(private val secret: ByteArray) : SupportSQLiteOpenHelper.Factory {
+    override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
+        val callback = configuration.callback
+        val preserve = DatabaseErrorHandler { _, error -> throw error }
+        return object : SQLiteOpenHelper(
+            configuration.context, configuration.name, secret, null, callback.version, 0, preserve, null, false,
+        ) {
+            override fun onConfigure(db: SQLiteDatabase) = callback.onConfigure(db)
+            override fun onCreate(db: SQLiteDatabase) = callback.onCreate(db)
+            override fun onOpen(db: SQLiteDatabase) = callback.onOpen(db)
+            override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = callback.onUpgrade(db, old, new)
+            override fun onDowngrade(db: SQLiteDatabase, old: Int, new: Int) = callback.onDowngrade(db, old, new)
+        }
     }
 }

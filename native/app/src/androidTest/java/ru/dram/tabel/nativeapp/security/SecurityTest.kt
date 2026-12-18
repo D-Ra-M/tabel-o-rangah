@@ -57,6 +57,16 @@ class SecurityTest {
     }
 
     @Test
+    fun damagedDatabaseIsNeverReplaced() {
+        open().close()
+        val damaged = target.readBytes()
+        damaged[64] = (damaged[64].toInt() xor 1).toByte()
+        target.writeBytes(damaged)
+        assertTrue(runCatching { open() }.isFailure)
+        assertArrayEquals(damaged, target.readBytes())
+    }
+
+    @Test
     fun missingDeviceKeyDoesNotResetTheDatabase() = runBlocking {
         val db = open()
         GradeStore(db).openExample()

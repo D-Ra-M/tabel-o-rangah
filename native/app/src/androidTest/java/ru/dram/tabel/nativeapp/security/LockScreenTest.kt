@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import org.junit.Rule
 import org.junit.Test
 import ru.dram.tabel.nativeapp.MainActivity
@@ -41,7 +42,14 @@ class LockScreenTest {
         click("Открыть рейтинг")
         enter(0)
         click("Открыть")
-        click("Закрыть")
+        compose.waitUntil(timeoutMillis = 30_000) {
+            compose.onAllNodes(hasText("Закрыть")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        click("Открыть рейтинг")
+        compose.onNodeWithText("Пример рейтинга").assertDoesNotExist()
+        click("Отмена")
         click("Снять пароль папки")
         enter(0)
         compose.onAllNodes(hasText("Снять пароль"))[1].performScrollTo().performClick()
