@@ -24,3 +24,17 @@ for mode in no yes; do
     done
     test -s "app/build/reports/screens/night-$mode.png"
 done
+# Open the sample by its accessible text on any emulator density.
+python3 - <<'PY'
+import re
+import subprocess
+from xml.etree import ElementTree
+
+tree = ElementTree.fromstring(subprocess.check_output(['adb', 'exec-out', 'cat', '/sdcard/alpha.xml']))
+button = tree.find(".//node[@text='Попробовать рейтинг']")
+left, top, right, bottom = map(int, re.findall(r'\d+', button.attrib['bounds']))
+subprocess.run(['adb', 'shell', 'input', 'tap', str((left+right)//2), str((top+bottom)//2)], check=True)
+PY
+adb shell uiautomator dump /sdcard/ranking.xml
+adb exec-out cat /sdcard/ranking.xml | grep 'Пример рейтинга' >/dev/null
+adb exec-out screencap -p > app/build/reports/screens/ranking.png

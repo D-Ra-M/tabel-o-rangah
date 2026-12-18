@@ -27,7 +27,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-alpha01"
+            versionNameSuffix = "-alpha02"
         }
     }
     buildFeatures { compose = true }
@@ -60,4 +60,9 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.file("reference/parity.cjs"), rootProject.file("../assets/js/logic.js"))
+    systemProperty("ranking.reference", rootProject.file("reference/parity.cjs").absolutePath)
 }

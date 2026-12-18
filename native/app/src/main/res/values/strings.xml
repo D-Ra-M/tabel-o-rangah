@@ -1,9 +1,22 @@
 <resources>
     <string name="app_name">Табель · Альфа</string>
     <string name="title">Табель о рангах</string>
-    <string name="version">1.0 · Альфа 1</string>
+    <string name="version">1.0 · Альфа 2</string>
     <string name="empty">Таблиц пока нет</string>
-    <string name="description">В этой сборке можно выбрать тему. Создание таблиц появится позже.</string>
+    <string name="try_rating">Попробовать рейтинг</string>
+    <string name="demo">Пример рейтинга</string>
+    <string name="close">Закрыть</string>
+    <string name="you">Вы</string>
+    <string name="anna">Анна</string>
+    <string name="samir">Самир</string>
+    <string name="vera">Вера</string>
+    <string name="summary">Оценок %1$d · Баллы %2$d</string>
+    <string name="place">№ %1$d</string>
+    <string name="reset">Сбросить</string>
+    <string name="late">Опозд.</string>
+    <string name="absent">Пропуск</string>
+    <string name="add_mark">Добавить %1$s, сейчас %2$d</string>
+    <string name="demo_help">Нажмите на оценку, чтобы добавить её себе. Опоздание снимает 1 балл, пропуск — 2. При выходе пример сбросится.</string>
     <string name="appearance">Оформление</string>
     <string name="system">Как на телефоне</string>
     <string name="light">Светлая</string>

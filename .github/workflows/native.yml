@@ -2,9 +2,9 @@ name: Android native
 on:
   push:
     branches: [develop-1.0, main]
-    paths: ['native/**', '.github/workflows/native.yml', 'downloads/Tabel-3.7.apk']
+    paths: ['native/**', 'assets/js/logic.js', '.github/workflows/native.yml', 'downloads/Tabel-3.7.apk']
   pull_request:
-    paths: ['native/**', '.github/workflows/native.yml']
+    paths: ['native/**', 'assets/js/logic.js', '.github/workflows/native.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           node reference/golden.cjs | diff - reference/golden.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Tabel-1.0-alpha01
+          name: Tabel-1.0-alpha02
           path: native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Enable KVM

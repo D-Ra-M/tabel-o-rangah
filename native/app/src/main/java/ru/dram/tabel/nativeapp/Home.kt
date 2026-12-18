@@ -16,11 +16,16 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,13 +33,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 private const val COMPACT_HEIGHT_DP = 700
 
 @Composable
 fun Home(state: ThemeState, choose: (Appearance) -> Unit) {
+    var demo by rememberSaveable { mutableStateOf(false) }
+    if (demo) {
+        RatingDemo { demo = false }
+        return
+    }
     val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -63,7 +72,9 @@ fun Home(state: ThemeState, choose: (Appearance) -> Unit) {
                 fontWeight = FontWeight.Bold,
                 style = type.titleLarge,
             )
-            Text(stringResource(R.string.description), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+            Button(onClick = { demo = true }) {
+                Text(stringResource(R.string.try_rating))
+            }
         }
         ThemePicker(state, choose)
     }

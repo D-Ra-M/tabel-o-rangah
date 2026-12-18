@@ -3,6 +3,7 @@ package ru.dram.tabel.nativeapp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -23,6 +24,21 @@ class HomeTest {
             compose.activityRule.scenario.recreate()
             awaitChoice(label)
         }
+    }
+
+    @Test
+    fun tryRankingAndReset() {
+        compose.onNodeWithText("Попробовать рейтинг").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Добавить 5, сейчас 0").performScrollTo().performClick()
+        compose.onNodeWithText("Оценок 1 · Баллы 10").assertExists()
+        compose.onNodeWithContentDescription("Добавить Пропуск, сейчас 0").performScrollTo().performClick()
+        compose.onNodeWithText("Оценок 1 · Баллы 8").assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Оценок 1 · Баллы 8").assertExists()
+        compose.onNodeWithText("Сбросить").performScrollTo().performClick()
+        compose.onNodeWithText("Оценок 0 · Баллы 0").assertExists()
+        compose.onNodeWithText("Закрыть").performScrollTo().performClick()
+        compose.onNodeWithText("Таблиц пока нет").assertExists()
     }
 
     private fun awaitChoice(label: String) {
