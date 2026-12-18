@@ -17,10 +17,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,22 +30,18 @@ import ru.dram.tabel.nativeapp.ranking.Standing
 import ru.dram.tabel.nativeapp.ranking.calculate
 import ru.dram.tabel.nativeapp.ranking.rank
 
-private val samples = listOf(
-    listOf(Mark.Five, Mark.Four),
-    listOf(Mark.Five),
-    listOf(Mark.Four),
-).map { marks -> calculate("•", Mark.entries.map { mark -> marks.count { it == mark } }) }
-private val names = listOf(R.string.you, R.string.anna, R.string.samir, R.string.vera)
 private val keys = listOf(
     listOf(Mark.Five, Mark.Four, Mark.Three, Mark.Two),
     listOf(Mark.One, Mark.Late, Mark.Absent),
 )
 
 @Composable
-fun RatingDemo(close: () -> Unit) {
+fun RatingDemo(model: RatingModel, close: () -> Unit) {
     BackHandler(onBack = close)
-    var counts by rememberSaveable { mutableStateOf(IntArray(Mark.entries.size)) }
-    val player = calculate(stringResource(R.string.you), counts.asList())
+    val counts = model.counts.values()
+    val player = calculate(stringResource(R.string.you), counts)
+    val names = listOf(stringResource(R.string.you)) + model.peers.map { it.first }
+    val others = model.peers.map { (name, grades) -> calculate(name, grades.values()) }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -59,14 +51,16 @@ fun RatingDemo(close: () -> Unit) {
             Text(stringResource(R.string.demo), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = close) { Text(stringResource(R.string.close)) }
         }
-        Board(rank(listOf(player) + samples))
+        SaveIndicator(model)
+        if (model.peers.isEmpty()) return@Column
+        Board(rank(listOf(player) + others), names)
         Row(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.summary, player.count, player.score), Modifier.weight(1f))
-            TextButton(onClick = { counts = IntArray(counts.size) }, enabled = counts.any { it > 0 }) {
+            TextButton(onClick = model::reset, enabled = counts.any { it > 0 }) {
                 Text(stringResource(R.string.reset))
             }
         }
-        MarkButtons(counts) { index -> counts = counts.copyOf().also { it[index]++ } }
+        MarkButtons(counts, model::add)
         Text(
             stringResource(R.string.demo_help),
             Modifier.widthIn(max = 440.dp),
@@ -77,7 +71,26 @@ fun RatingDemo(close: () -> Unit) {
 }
 
 @Composable
-private fun Board(standings: List<Standing>) {
+private fun SaveIndicator(model: RatingModel) {
+    val status = when (model.status) {
+        SaveStatus.Saved -> R.string.saved
+        SaveStatus.Loading -> R.string.loading
+        SaveStatus.Saving -> R.string.saving
+        SaveStatus.Failed -> R.string.save_error
+    }
+    if (model.status == SaveStatus.Failed) {
+        TextButton(onClick = model::retry) { Text(stringResource(status), color = MaterialTheme.colorScheme.error) }
+    } else {
+        Text(
+            stringResource(status),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+private fun Board(standings: List<Standing>, names: List<String>) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(8.dp)) {
@@ -89,7 +102,7 @@ private fun Board(standings: List<Standing>) {
                 ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.place, row.place), color = colors.primary)
-                        Text(stringResource(names[row.index]), Modifier.weight(1f))
+                        Text(names[row.index], Modifier.weight(1f))
                         Text(row.result.score.toString(), fontWeight = FontWeight.Bold)
                     }
                 }
@@ -99,7 +112,7 @@ private fun Board(standings: List<Standing>) {
 }
 
 @Composable
-private fun MarkButtons(counts: IntArray, add: (Int) -> Unit) {
+private fun MarkButtons(counts: List<Int>, add: (Mark) -> Unit) {
     val colors = MaterialTheme.colorScheme
     for (group in keys) {
         Row(Modifier.widthIn(max = 440.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,7 +130,7 @@ private fun MarkButtons(counts: IntArray, add: (Int) -> Unit) {
                 }
                 val action = stringResource(R.string.add_mark, label, count)
                 Surface(
-                    onClick = { add(index) },
+                    onClick = { add(mark) },
                     enabled = count < MAX_COUNT,
                     modifier = Modifier.weight(1f).semantics { contentDescription = action },
                     shape = RoundedCornerShape(18.dp),

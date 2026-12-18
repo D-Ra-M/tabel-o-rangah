@@ -1,6 +1,7 @@
 import java.util.Properties
 
 plugins {
+    id("com.google.devtools.ksp")
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -27,9 +28,10 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-alpha02"
+            versionNameSuffix = "-alpha03"
         }
     }
+    sourceSets["androidTest"].assets.srcDir("schemas")
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -52,7 +54,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.room:room-ktx:2.6.1")
+    implementation("androidx.room:room-ktx:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
+    androidTestImplementation("androidx.room:room-testing:2.7.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:1.23.7")
     testImplementation("junit:junit:4.13.2")
@@ -65,4 +69,8 @@ dependencies {
 tasks.withType<Test>().configureEach {
     inputs.files(rootProject.file("reference/parity.cjs"), rootProject.file("../assets/js/logic.js"))
     systemProperty("ranking.reference", rootProject.file("reference/parity.cjs").absolutePath)
+}
+
+ksp {
+    arg("room.schemaLocation", file("schemas").absolutePath)
 }

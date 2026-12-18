@@ -47,6 +47,7 @@ private val night = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    private val rating: RatingModel by viewModels()
     private val settings: Settings by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
         }
         MaterialTheme(colorScheme = if (dark) night else day) {
             Surface(color = MaterialTheme.colorScheme.background) {
-                Home(state, settings::choose)
+                Home(state, settings::choose, rating)
             }
         }
     }

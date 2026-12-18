@@ -38,10 +38,10 @@ import androidx.compose.ui.unit.dp
 private const val COMPACT_HEIGHT_DP = 700
 
 @Composable
-fun Home(state: ThemeState, choose: (Appearance) -> Unit) {
+fun Home(state: ThemeState, choose: (Appearance) -> Unit, rating: RatingModel) {
     var demo by rememberSaveable { mutableStateOf(false) }
     if (demo) {
-        RatingDemo { demo = false }
+        RatingDemo(rating) { demo = false }
         return
     }
     val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
