@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,8 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+private const val COMPACT_HEIGHT_DP = 700
+
 @Composable
 fun Home(state: ThemeState, choose: (Appearance) -> Unit) {
+    val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Column(
@@ -44,13 +48,14 @@ fun Home(state: ThemeState, choose: (Appearance) -> Unit) {
             Text(stringResource(R.string.version), color = colors.primary, style = type.labelLarge)
         }
         Column(
-            Modifier.widthIn(max = 340.dp).padding(vertical = 32.dp),
+            Modifier.widthIn(max = 340.dp).padding(vertical = if (compact) 14.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
                 painterResource(R.drawable.app_mark),
                 contentDescription = null,
-                modifier = Modifier.size(112.dp).background(colors.primaryContainer, RoundedCornerShape(32.dp)),
+                modifier = Modifier.size(if (compact) 80.dp else 112.dp)
+                    .background(colors.primaryContainer, RoundedCornerShape(28.dp)),
             )
             Text(
                 stringResource(R.string.empty),
