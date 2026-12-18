@@ -21,11 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,16 +31,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ru.dram.tabel.nativeapp.security.AccessModel
 
 private const val COMPACT_HEIGHT_DP = 700
 
 @Composable
-fun Home(state: ThemeState, choose: (Appearance) -> Unit, rating: RatingModel) {
-    var demo by rememberSaveable { mutableStateOf(false) }
-    if (demo) {
-        RatingDemo(rating) { demo = false }
-        return
-    }
+internal fun Home(state: ThemeState, choose: (Appearance) -> Unit, access: AccessModel) {
     val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -57,13 +50,13 @@ fun Home(state: ThemeState, choose: (Appearance) -> Unit, rating: RatingModel) {
             Text(stringResource(R.string.version), color = colors.primary, style = type.labelLarge)
         }
         Column(
-            Modifier.widthIn(max = 340.dp).padding(vertical = if (compact) 14.dp else 32.dp),
+            Modifier.widthIn(max = 340.dp).padding(vertical = if (compact) 6.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
                 painterResource(R.drawable.app_mark),
                 contentDescription = null,
-                modifier = Modifier.size(if (compact) 80.dp else 112.dp)
+                modifier = Modifier.size(if (compact) 56.dp else 112.dp)
                     .background(colors.primaryContainer, RoundedCornerShape(28.dp)),
             )
             Text(
@@ -72,8 +65,11 @@ fun Home(state: ThemeState, choose: (Appearance) -> Unit, rating: RatingModel) {
                 fontWeight = FontWeight.Bold,
                 style = type.titleLarge,
             )
-            Button(onClick = { demo = true }) {
-                Text(stringResource(R.string.try_rating))
+            Button(onClick = access::open, enabled = !access.busy) {
+                Text(stringResource(if (access.busy) R.string.loading else R.string.try_rating))
+            }
+            TextButton(onClick = access::manage, enabled = !access.busy) {
+                Text(if (access.lock.enabled) "Снять пароль папки" else "Защитить папку")
             }
         }
         ThemePicker(state, choose)

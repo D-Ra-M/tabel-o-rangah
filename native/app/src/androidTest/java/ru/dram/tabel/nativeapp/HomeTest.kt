@@ -29,6 +29,9 @@ class HomeTest {
 
     @Test
     fun tryRankingAndReset() {
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodes(hasText("Открыть рейтинг")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Открыть рейтинг").performScrollTo().performClick()
         awaitSaved()
         compose.onNodeWithContentDescription("Добавить 5, сейчас 0").performScrollTo().performClick()

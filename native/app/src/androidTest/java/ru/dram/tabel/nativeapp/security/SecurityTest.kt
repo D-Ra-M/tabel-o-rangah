@@ -1,0 +1,113 @@
+package ru.dram.tabel.nativeapp.security
+
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.GradeStore
+import ru.dram.tabel.nativeapp.storage.SecureDatabase
+import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+class SecurityTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val name = "security-${UUID.randomUUID()}.db"
+    private val target = context.getDatabasePath("$name.vault")
+    private val envelope = File(context.noBackupFilesDir, "$name.vault.key")
+    private val keys = DeviceKeys("tabel.database.$name")
+
+    @After
+    fun cleanup() {
+        context.deleteDatabase(name)
+        context.deleteDatabase("$name.vault")
+        context.deleteDatabase("$name.vault.partial")
+        envelope.delete()
+        keys.delete()
+    }
+
+    private fun open() = SecureDatabase(context, name).open()
+
+    @Test
+    fun migrateAndReopenEncryptedDatabase() = runBlocking {
+        val plain = Room.databaseBuilder(context, TabelDatabase::class.java, name).build()
+        val grades = GradeStore(plain)
+        val old = grades.openExample().player
+        val changed = grades.save(old, Counts(four = 7))
+        plain.close()
+        val vault = open()
+        assertFalse(context.getDatabasePath(name).exists())
+        assertEquals(changed, GradeStore(vault).openExample().player)
+        assertEquals(old.counts, vault.journal().latest(old.participantId)?.counts)
+        vault.verifyIntegrity()
+        vault.close()
+        val contents = target.readBytes().decodeToString()
+        assertFalse(contents.startsWith("SQLite format"))
+        assertFalse(contents.contains("Пример рейтинга"))
+        val again = open()
+        assertEquals(changed, GradeStore(again).openExample().player)
+        again.close()
+    }
+
+    @Test
+    fun missingDeviceKeyDoesNotResetTheDatabase() = runBlocking {
+        val db = open()
+        GradeStore(db).openExample()
+        db.close()
+        val before = target.readBytes()
+        keys.delete()
+        assertTrue(runCatching { open() }.isFailure)
+        assertArrayEquals(before, target.readBytes())
+    }
+
+    @Test
+    fun recoveryAndRetryDelaySurviveReopen() = runBlocking {
+        val db = open()
+        val id = GradeStore(db).exampleFolder()
+        val lock = FolderProtection(db, id)
+        val password = UUID.randomUUID().toString()
+        val code = lock.enable(password, false)
+        assertEquals(Verdict.Granted, lock.verify(password))
+        assertEquals(Verdict.Granted, lock.verify(code, remove = true, recovery = true))
+        assertFalse(lock.state().enabled)
+        lock.enable(password, false)
+        assertEquals(Verdict.Denied, lock.verify(code, remove = true, recovery = true))
+        repeat(3) { assertEquals(Verdict.Denied, lock.verify("incorrect")) }
+        assertEquals(Verdict.Delayed, lock.verify("incorrect"))
+        db.close()
+        val reopened = open()
+        assertEquals(Verdict.Delayed, FolderProtection(reopened, id).verify(password))
+        reopened.close()
+    }
+
+    @Test
+    fun rejectCorruptedOrSwappedPhotosAndExpireStaging() {
+        val photos = PrivateFiles(context)
+        val bytes = randomBytes(512)
+        val id = photos.put(bytes)
+        val other = photos.put(bytes)
+        val a = File(context.noBackupFilesDir, "photos/$id")
+        val b = File(context.noBackupFilesDir, "photos/$other")
+        assertArrayEquals(bytes, photos.read(id))
+        assertFalse(a.readBytes().contentEquals(b.readBytes()))
+        a.writeBytes(b.readBytes())
+        assertTrue(runCatching { photos.read(id) }.isFailure)
+        val damaged = b.readBytes()
+        damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
+        b.writeBytes(damaged)
+        assertTrue(runCatching { photos.read(other) }.isFailure)
+        photos.remove(id)
+        photos.remove(other)
+        val staging = PrivateFiles(context, temporary = true)
+        val temp = staging.put(bytes)
+        staging.cleanup(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2))
+        assertFalse(File(context.cacheDir, "outbox/$temp").exists())
+    }
+}

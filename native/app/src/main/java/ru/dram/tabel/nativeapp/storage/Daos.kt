@@ -91,3 +91,18 @@ interface JournalDao {
     @Query("DELETE FROM history WHERE savedAt < :cutoff")
     fun expire(cutoff: Long)
 }
+
+@Dao
+interface LockDao {
+    @Query("SELECT * FROM folder_locks WHERE folderId=:id")
+    fun read(id: Long): FolderLock?
+
+    @Insert
+    fun add(lock: FolderLock)
+
+    @Update
+    fun update(lock: FolderLock)
+
+    @Query("DELETE FROM folder_locks WHERE folderId=:id")
+    fun remove(id: Long)
+}

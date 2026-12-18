@@ -1,0 +1,51 @@
+package ru.dram.tabel.nativeapp.security
+
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import org.junit.Rule
+import org.junit.Test
+import ru.dram.tabel.nativeapp.MainActivity
+
+class LockScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun click(label: String) {
+        compose.waitUntil(timeoutMillis = 30_000) {
+            compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+    }
+
+    private fun enter(index: Int) {
+        compose.onAllNodes(hasSetTextAction())[index].performTextInput("test-only")
+    }
+
+    @Test
+    fun cancelAndUnlockWithPassword() {
+        click("Открыть рейтинг")
+        click("Закрыть")
+        click("Защитить папку")
+        enter(0)
+        enter(1)
+        click("Установить пароль")
+        click("Код сохранён")
+        click("Открыть рейтинг")
+        click("Отмена")
+        compose.onNodeWithText("Пример рейтинга").assertDoesNotExist()
+        click("Открыть рейтинг")
+        enter(0)
+        click("Открыть")
+        click("Закрыть")
+        click("Снять пароль папки")
+        enter(0)
+        compose.onAllNodes(hasText("Снять пароль"))[1].performScrollTo().performClick()
+        click("Открыть рейтинг")
+        click("Закрыть")
+    }
+}

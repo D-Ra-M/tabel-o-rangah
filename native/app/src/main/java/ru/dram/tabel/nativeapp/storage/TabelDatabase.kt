@@ -3,7 +3,6 @@ package ru.dram.tabel.nativeapp.storage
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 
@@ -20,6 +19,7 @@ abstract class TabelDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     abstract fun rows(): RowDao
     abstract fun journal(): JournalDao
+    abstract fun locks(): LockDao
 
     suspend fun verifyIntegrity() = withTransaction {
         val sqlite = openHelper.writableDatabase
@@ -32,10 +32,8 @@ abstract class TabelDatabase : RoomDatabase() {
         private var instance: TabelDatabase? = null
 
         fun get(context: Context): TabelDatabase = instance ?: synchronized(this) {
-            instance ?: open(context, "tabel.db").also { instance = it }
+            instance ?: SecureDatabase(context.applicationContext, "tabel.db").open()
+                .also { instance = it }
         }
-
-        fun open(context: Context, name: String): TabelDatabase =
-            Room.databaseBuilder(context.applicationContext, TabelDatabase::class.java, name).build()
     }
 }

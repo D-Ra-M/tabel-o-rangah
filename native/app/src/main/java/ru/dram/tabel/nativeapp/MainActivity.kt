@@ -1,8 +1,9 @@
 package ru.dram.tabel.nativeapp
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -15,7 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.dram.tabel.nativeapp.security.AccessModel
+import ru.dram.tabel.nativeapp.security.AccessPanel
+import ru.dram.tabel.nativeapp.security.Page
 
 private const val DAY_BACKGROUND = 0xFFF5F8F5
 private const val DAY_PRIMARY = 0xFF096746
@@ -46,7 +51,14 @@ private val night = darkColorScheme(
     primaryContainer = Color(NIGHT_PRIMARY_CONTAINER),
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private val access: AccessModel by viewModels()
+
+    override fun onStop() {
+        if (!isChangingConfigurations) access.onBackground()
+        super.onStop()
+    }
+
     private val rating: RatingModel by viewModels()
     private val settings: Settings by viewModels()
 
@@ -66,7 +78,22 @@ class MainActivity : ComponentActivity() {
         }
         MaterialTheme(colorScheme = if (dark) night else day) {
             Surface(color = MaterialTheme.colorScheme.background) {
-                Home(state, settings::choose, rating)
+                val secure = access.page != Page.Home && (access.lock.enabled || access.page != Page.Table)
+                LaunchedEffect(secure) {
+                    if (secure) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+                when (access.page) {
+                    Page.Home -> Home(state, settings::choose, access)
+                    Page.Table -> RatingDemo(rating, access::home)
+                    else -> {
+                        BackHandler(enabled = access.page != Page.Error) { access.home() }
+                        AccessPanel(access, this@MainActivity)
+                    }
+                }
             }
         }
     }

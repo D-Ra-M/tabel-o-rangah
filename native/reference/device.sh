@@ -10,13 +10,14 @@ for id in ru.dram.tabel ru.dram.tabel.nativeapp.dev; do
     adb shell am start -W -n "$id/${id%.dev}.MainActivity" | grep "Status: ok"
 done
 mkdir -p app/build/reports/screens
+adb logcat -d -s TabelBench:I > app/build/reports/storage-comparison.txt
 for mode in no yes; do
     adb shell cmd uimode night "$mode"
     adb shell am force-stop ru.dram.tabel.nativeapp.dev
     adb shell am start -W -n ru.dram.tabel.nativeapp.dev/ru.dram.tabel.nativeapp.MainActivity
     for attempt in {1..15}; do
         adb shell uiautomator dump /sdcard/alpha.xml
-        if adb exec-out cat /sdcard/alpha.xml | grep 'Учебная таблица' >/dev/null; then
+        if adb exec-out cat /sdcard/alpha.xml | grep "Открыть рейтинг" >/dev/null; then
             adb exec-out screencap -p > "app/build/reports/screens/night-$mode.png"
             break
         fi

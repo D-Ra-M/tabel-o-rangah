@@ -1,6 +1,7 @@
 package ru.dram.tabel.nativeapp.storage
 
 import android.database.sqlite.SQLiteException
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,7 +31,7 @@ class DatabaseTest {
     }
 
     private suspend fun withDatabase(block: suspend (TabelDatabase) -> Unit) {
-        val database = TabelDatabase.open(context, filename)
+        val database = Room.databaseBuilder(context, TabelDatabase::class.java, filename).build()
         try {
             block(database)
         } finally {

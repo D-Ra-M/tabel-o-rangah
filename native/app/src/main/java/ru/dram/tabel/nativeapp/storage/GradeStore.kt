@@ -8,6 +8,14 @@ class GradeStore(private val db: TabelDatabase) {
     private val rows = db.rows()
     private val journal = db.journal()
 
+    suspend fun exampleFolder(): Long = db.withTransaction {
+        val catalog = db.library()
+        val sheet = rows.example() ?: requireNotNull(catalog.sheet(createExample()))
+        sheet.folderId ?: catalog.add(Folder("Учебные таблицы")).also {
+            catalog.update(sheet.copy(folderId = it))
+        }
+    }
+
     suspend fun openExample(): Example {
         val people = db.withTransaction {
             val sheetId = rows.example()?.id ?: createExample()

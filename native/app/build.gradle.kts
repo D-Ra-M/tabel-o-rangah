@@ -14,7 +14,7 @@ val metadata = Properties().apply {
 
 android {
     namespace = "ru.dram.tabel.nativeapp"
-    compileSdk = 35
+    compileSdk = 36
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
@@ -28,7 +28,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-alpha03"
+            versionNameSuffix = "-alpha04"
         }
     }
     sourceSets["androidTest"].assets.srcDir("schemas")
@@ -55,6 +55,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.room:room-ktx:2.7.2")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("net.zetetic:sqlcipher-android:4.22.0") {
+        // Use the SupportSQLite API and Kotlin runtime supplied by Room and the project.
+        exclude(group = "androidx.sqlite")
+        exclude(group = "org.jetbrains.kotlin")
+    }
     ksp("androidx.room:room-compiler:2.7.2")
     androidTestImplementation("androidx.room:room-testing:2.7.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
