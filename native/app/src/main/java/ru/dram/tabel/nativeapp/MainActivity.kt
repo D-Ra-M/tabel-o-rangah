@@ -17,21 +17,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+private const val DAY_BACKGROUND = 0xFFF5F8F5
+private const val DAY_PRIMARY = 0xFF096746
+private const val DAY_ON_SURFACE = 0xFF12241C
+private const val DAY_ON_SURFACE_VARIANT = 0xFF485D53
+private const val DAY_PRIMARY_CONTAINER = 0xFFD8F3E2
+private const val NIGHT_BACKGROUND = 0xFF0B100E
+private const val NIGHT_PRIMARY = 0xFFA3ED83
+private const val NIGHT_SURFACE = 0xFF1B2420
+private const val NIGHT_ON_SURFACE = 0xFFF3FAF5
+private const val NIGHT_ON_SURFACE_VARIANT = 0xFFBCCBC2
+private const val NIGHT_PRIMARY_CONTAINER = 0xFF203D30
+
 private val day = lightColorScheme(
-    background = Color(0xFFF5F8F5),
-    primary = Color(0xFF096746),
+    background = Color(DAY_BACKGROUND),
+    primary = Color(DAY_PRIMARY),
     surface = Color.White,
-    onSurface = Color(0xFF12241C),
-    onSurfaceVariant = Color(0xFF485D53),
-    primaryContainer = Color(0xFFD8F3E2),
+    onSurface = Color(DAY_ON_SURFACE),
+    onSurfaceVariant = Color(DAY_ON_SURFACE_VARIANT),
+    primaryContainer = Color(DAY_PRIMARY_CONTAINER),
 )
 private val night = darkColorScheme(
-    background = Color(0xFF0B100E),
-    primary = Color(0xFFA3ED83),
-    surface = Color(0xFF1B2420),
-    onSurface = Color(0xFFF3FAF5),
-    onSurfaceVariant = Color(0xFFBCCBC2),
-    primaryContainer = Color(0xFF203D30),
+    background = Color(NIGHT_BACKGROUND),
+    primary = Color(NIGHT_PRIMARY),
+    surface = Color(NIGHT_SURFACE),
+    onSurface = Color(NIGHT_ON_SURFACE),
+    onSurfaceVariant = Color(NIGHT_ON_SURFACE_VARIANT),
+    primaryContainer = Color(NIGHT_PRIMARY_CONTAINER),
 )
 
 class MainActivity : ComponentActivity() {
