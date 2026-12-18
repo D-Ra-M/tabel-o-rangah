@@ -257,8 +257,8 @@
   }
 
   function numStr(v) {
-    const n = num(v);
-    return n === 0 && (v === undefined || v === null || v === '') ? '' : String(n);
+    if (v == null) return '';
+    return String(v).trim();
   }
 
   function buildGroups(sheetName, rows, headers, images, sheetCount) {
@@ -283,7 +283,8 @@
           image: image
         };
         // Пустые строки (шаблон без данных) не переносим: только имя, оценки, «Н» или фото.
-        if (row.name === '' && !image && num(row.n) === 0 && GRADE_KEYS.every(g => num(grades[g]) === 0)) continue;
+        if (row.name === '' && !image && [row.n, ...Object.values(grades)].every(v =>
+          root.TabelLogic.validCount(v) && num(v) === 0)) continue;
         if (image) photos++;
         out.push(row);
       }

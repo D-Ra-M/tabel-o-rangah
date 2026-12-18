@@ -145,6 +145,7 @@
       <h3 id="renameTitle">Переименовать таблицу</h3>
       <input type="text" id="renameInput" maxlength="60" placeholder="Новое название" aria-label="Новое название">
       <div class="error-text" id="renameError" role="alert">Введите название</div>
+      <div class="error-text" id="renameWriteError" role="alert"></div>
       <div class="error-text" id="renameExistsError" role="alert">Таблица с таким именем уже существует</div>
       <div class="modal-btns">
         <button class="modal-confirm" id="renameConfirmBtn" type="button" data-click="confirmRename" disabled>Переименовать</button>
@@ -241,6 +242,7 @@
   <script src="js/ui.js"></script>
   <script src="js/photo.js"></script>
   <script src="js/xlsx.js"></script>
+  <script src="js/editor-rows.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pwa.js"></script>
 </body>

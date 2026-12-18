@@ -3,3 +3,10 @@ test-results/
 playwright-report/
 *.log
 .DS_Store
+*.jks
+*.keystore
+*.p12
+*.apk
+*.idsig
+__pycache__/
+local.properties

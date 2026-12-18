@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
+const root = path.join(__dirname, '..', 'assets');
 let failed = 0;
 function check(ok, message) {
   if (!ok) { failed++; console.error('✗ ' + message); } else console.log('✓ ' + message);
@@ -32,14 +32,14 @@ check(!/\son[a-z]+\s*=\s*"/i.test(html), 'в index.html нет inline-обраб
 check(!/\sstyle\s*=\s*"/i.test(html), 'в index.html нет inline-стилей (style=…)');
 check(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(html), 'в index.html нет inline-скриптов');
 check(!/<style[\s>]/i.test(html), 'в index.html нет <style>');
-['js/app.js', 'js/ui.js', 'js/photo.js', 'js/storage.js', 'js/xlsx.js'].forEach(f => {
+['js/app.js', 'js/editor-rows.js', 'js/ui.js', 'js/photo.js', 'js/storage.js', 'js/xlsx.js'].forEach(f => {
   const src = read(f);
   check(!/setAttribute\(\s*['"]style['"]/.test(src) && !/style="/.test(src), f + ': нет inline-стилей в разметке');
   check(!/\son(click|change|input)=/.test(src), f + ': нет inline-обработчиков в разметке');
 });
 
 // 5. Внешних адресов в коде нет (нет CDN и сторонних запросов).
-['index.html', 'js/app.js', 'js/ui.js', 'js/photo.js', 'js/storage.js', 'js/pwa.js', 'service-worker.js'].forEach(f => {
+['index.html', 'js/app.js', 'js/editor-rows.js', 'js/ui.js', 'js/photo.js', 'js/storage.js', 'js/pwa.js', 'service-worker.js'].forEach(f => {
   check(!/https?:\/\/(?!www\.w3\.org)/.test(read(f)), f + ': нет внешних URL');
 });
 

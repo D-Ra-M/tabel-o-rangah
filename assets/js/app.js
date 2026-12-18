@@ -20,6 +20,10 @@
     current: null,               // имя открытой таблицы (null — нет открытой)
     dirty: false                 // есть несохранённые правки в редакторе
   };
+  let library;
+  let pendingSave = null;
+  let opening = 0;
+  const unsaved = new Set();
   let isDraggingMode = false;
   let isBulkTableMode = false;
   let isBulkRowMode = false;
@@ -55,11 +59,30 @@
   /* ===== Хранилище ===== */
   function persistFailed(error) {
     console.error('Не удалось сохранить данные:', error);
-    UI.snackbar('Не удалось сохранить данные. Освободите место в хранилище и скачайте резервную копию.');
+    UI.snackbar(library ? 'Не удалось сохранить данные. Освободите место и повторите сохранение.' :
+      'Не удалось сохранить данные. Освободите место в хранилище и скачайте резервную копию.');
   }
 
   function commit(change) {
-    return S.commit(change).then(() => true).catch(error => { persistFailed(error); return false; });
+    const originals = library ? Object.entries(change.put || {}) : [];
+    const result = S.commit(change).then(() => {
+      for (const [name, table] of originals) {
+        if (state.tables[name] !== table) continue;
+        unsaved.delete(name);
+        const summary = S.summary(name);
+        if (summary) state.tables[name] = summary;
+      }
+      return true;
+    }).catch(error => {
+      for (const [name, table] of originals) if (state.tables[name] === table) unsaved.add(name);
+      persistFailed(error);
+      return false;
+    });
+    if (library && originals.length) {
+      pendingSave = result;
+      result.finally(() => { if (pendingSave === result) pendingSave = null; });
+    }
+    return result;
   }
 
   function getTableOrder() {
@@ -78,7 +101,9 @@
   }
 
   /* ===== Признак изменений и автосохранение ===== */
+  let editRevision = 0;
   function markDirty() {
+    editRevision++;
     state.dirty = true;
     setSaveStatus('Сохранение…');
     clearTimeout(autoSaveTimer);
@@ -86,6 +111,7 @@
   }
 
   function resetDirty() {
+    editRevision++;
     state.dirty = false;
   }
 
@@ -102,6 +128,7 @@
     const now = Date.now();
     const existing = hasTable(name) ? state.tables[name] : null;
     const table = Object.assign(collectTableData(), {
+      folder: existing && existing.folder,
       createdAt: (existing && existing.createdAt) || now,
       updatedAt: now
     });
@@ -109,11 +136,33 @@
     if (!state.order.includes(name)) state.order.push(name);
     resetDirty();
     setSaveStatus('Сохранение…');
-    commit({ put: { [name]: table }, order: getTableOrder().slice() })
-      .then(saved => { if (name === state.current) setSaveStatus(saved ? 'Сохранено' : 'Не сохранено'); });
+    const revision = editRevision;
+    const write = commit({ put: { [name]: table }, order: getTableOrder().slice() })
+      .then(async saved => {
+        if (name !== state.current || revision !== editRevision) return false;
+        state.dirty = !saved;
+        if (!saved && library) {
+          try { await S.saveDraft(name, table); }
+          catch {
+            if (state.current === name) {
+              setSaveStatus('Изменения только в памяти');
+              UI.snackbar('Не удалось записать даже черновик. Освободите место.', {actionLabel:'Повторить', onAction:()=>autoSave(false)});
+            }
+            return false;
+          }
+          if (state.current !== name || revision !== editRevision) return false;
+          UI.snackbar('Не удалось сохранить изменения', {actionLabel:'Повторить', onAction:()=>autoSave(false)});
+        }
+        setSaveStatus(saved ? 'Сохранено' : 'Не сохранено');
+        return saved;
+      });
+    pendingSave = write;
+    write.finally(() => { if (pendingSave === write) pendingSave = null; });
+    return write;
   }
 
   // Сохраняем при сворачивании приложения, закрытии вкладки или уходе в фон.
+  if (window.AndroidFiles) window.flushEditor = () => autoSave(false);
   window.addEventListener('pagehide', () => autoSave(false));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') autoSave(false);
@@ -128,6 +177,7 @@
     if (isDraggingMode) toggleMoveMode();
     document.body.classList.remove('in-editor');
     $('editorView').style.display = 'none';
+    if (library) { clearTableBody(); S.forgetRows(); }
     $('homeView').style.display = 'block';
     $('fabContainer').style.display = 'block';
     $('fabEditor').style.display = 'none';
@@ -139,6 +189,7 @@
   }
 
   function showEditor() {
+    if (library) library.enterEditor();
     if (isDraggingMode) toggleMoveMode();
     $('fabContainer').style.display = 'none';
     $('fabEditor').style.display = 'block';
@@ -152,9 +203,25 @@
     setSaveStatus('');
   }
 
-  function goHome() {
-    autoSave();
+  async function goHome(force = false) {
+    const name = state.current;
+    if (library && unsaved.has(name)) state.dirty = true;
+    const pending = autoSave() || pendingSave;
+    if (library && pending) await pending;
+    if (state.current !== name) return false;
+    if (library && unsaved.has(name)) state.dirty = true;
+    if (library && state.dirty && force !== true) {
+      UI.snackbar('Правки ещё не сохранены', {actionLabel:'Повторить', onAction:()=>goHome()});
+      return false;
+    }
+    if (library && state.dirty) {
+      unsaved.add(name);
+      resetDirty();
+    }
+    opening++;
     showHome();
+    if (library) library.returnHome();
+    return true;
   }
 
   /* ===== Плавающие кнопки ===== */
@@ -188,6 +255,7 @@
   function closeFab() { setFab('fabMenu', 'fabMain', false); }
 
   function toggleEditorFab() {
+    if (library && !$('fabEditorMenu').classList.contains('open')) UI.hideSnackbar();
     if (isDraggingMode) { UI.snackbar('Сначала завершите перемещение (нажмите «Готово»)'); return; }
     setFab('fabEditorMenu', 'fabEditorBtn', !$('fabEditorMenu').classList.contains('open'));
   }
@@ -221,6 +289,7 @@
 
   /* ===== Список таблиц ===== */
   function renderTablesList() {
+    if (library) return library.render();
     const container = $('tablesList');
     const keys = getTableOrder();
     const hasTables = keys.length > 0;
@@ -471,6 +540,7 @@
     closeDropdowns();
     autoSave();
     renameTarget = name;
+    $('renameWriteError').style.display = 'none';
     const input = $('renameInput');
     const btn = $('renameConfirmBtn');
     input.value = name;
@@ -493,7 +563,7 @@
     renameTarget = null;
   }
 
-  function confirmRename() {
+  async function confirmRename() {
     const newName = L.normalizeTableName($('renameInput').value);
     if (!newName) {
       $('renameError').style.display = 'block';
@@ -506,32 +576,77 @@
       $('renameError').style.display = 'none';
       return;
     }
-    const oldName = renameTarget;
-    const table = state.tables[oldName];
-    state.tables[newName] = table;
-    delete state.tables[oldName];
-    state.order = getTableOrder().map(k => (k === oldName ? newName : k));
-    commit({ remove: [oldName], put: { [newName]: table }, order: state.order.slice() });
+    if (!await renameTable(renameTarget, newName)) return;
     closeRenameModal();
     renderTablesList();
     UI.snackbar('Таблица переименована в «' + newName + '»');
   }
 
+  let publishing = false;
+  async function renameTable(oldName, newName) {
+    if (publishing || !hasTable(oldName)) return false;
+    publishing = true;
+    const editing = state.current === oldName;
+    const error = $(editing ? 'saveNameError' : 'renameWriteError');
+    try {
+      if (editing) await (autoSave(false) || pendingSave);
+      if (hasTable(newName) || (editing && (state.current !== oldName || state.dirty))) {
+        error.textContent = 'Проверьте название и сохраните изменения ещё раз';
+        error.style.display = 'block';
+        return false;
+      }
+      const table = {...state.tables[oldName], updatedAt:Date.now()};
+      const order = getTableOrder().map(k => k === oldName ? newName : k);
+      if (!await commit({remove:[oldName], put:{[newName]:table}, order})) {
+        error.textContent = 'Не удалось сохранить название. Повторите попытку.';
+        error.style.display = 'block';
+        return false;
+      }
+      state.order = order;
+      state.tables[newName] = library ? S.summary(newName) : table;
+      delete state.tables[oldName];
+      unsaved.delete(oldName);
+    } finally { publishing = false; }
+    if (state.current === oldName) {
+      state.current = newName;
+      if (library) library.remember();
+      $('groupNameDisplay').textContent = newName;
+    }
+    return true;
+  }
+
   /* ===== Открытие и создание таблицы ===== */
-  function openTable(name) {
+  async function openTable(name) {
     if (isDraggingMode) { UI.snackbar('Сначала завершите перемещение (нажмите «Готово»)'); return; }
     autoSave();
     if (!hasTable(name)) return;
+    const ticket = ++opening;
+    const table = state.tables[name];
+    let full = table;
+    let draft;
+    if (library && table.ref) {
+      try {
+        draft = await S.readDraft(table);
+        full = draft || await S.expand(table,true);
+      }
+      catch { UI.alert('Не удалось прочитать таблицу','Данные не изменены. Повторите открытие.'); return; }
+      if (ticket !== opening || table !== state.tables[name] || library.base() !== (table.folder || '')) return;
+    }
     dropRowUndo();
-    applyTableData(state.tables[name]);
+    applyTableData(full);
     state.current = name;
     $('groupNameDisplay').textContent = name;
     resetDirty();
     showEditor();
+    if (draft || unsaved.has(name)) markDirty();
+    if (draft) UI.snackbar('Восстановлен черновик. Повторяем сохранение.');
+    const warning = invalidMessage(name, full.rows);
+    if (warning) UI.alert('Проверьте прежние данные', warning + ' Некорректные значения оставлены пустыми.');
   }
 
   function fabCreate() {
     closeFab();
+    if (library) return library.editTitle();
     const input = $('saveName');
     const btn = $('saveModalConfirm');
     input.value = '';
@@ -571,12 +686,19 @@
     }
     // Явное сохранение: сначала приводим состояние к актуальному, затем пишем.
     state.dirty = true;
-    autoSave(false);
-    UI.snackbar('Таблица «' + state.current + '» сохранена');
+    autoSave(false)?.then(saved => {
+      if (saved) UI.snackbar('Таблица «' + state.current + '» сохранена');
+    });
   }
 
-  function saveTableWithName() {
-    const name = L.normalizeTableName($('saveName').value);
+  async function saveTableWithName() {
+    if (publishing) return;
+    const name = L.normalizeTableName($('saveName').value) || (library && L.generateUniqueName('Без названия', Object.keys(state.tables)));
+    if (library && state.current !== null) {
+      if (name !== state.current && !await renameTable(state.current, name)) return;
+      closeSaveModal();
+      return;
+    }
     const err = $('saveNameError');
     if (!name) {
       err.textContent = 'Введите название';
@@ -592,16 +714,21 @@
     autoSave(false);
     const now = Date.now();
     const table = { rows: [], createdAt: now, updatedAt: now };
+    if (library) table.folder = library.base();
     state.tables[name] = table;
     state.order.push(name);
-    commit({ put: { [name]: table }, order: getTableOrder().slice() });
+    const creation = commit({ put: { [name]: table }, order: getTableOrder().slice() });
     closeSaveModal();
     clearTableBody();
     state.current = name;
     $('groupNameDisplay').textContent = name;
     resetDirty();
     showEditor();
-    UI.snackbar('Таблица «' + name + '» создана');
+    creation.then(saved => {
+      if (state.current !== name) return;
+      if (saved) UI.snackbar('Таблица «' + name + '» создана');
+      else if (library) markDirty();
+    });
   }
 
   function closeSaveModal() {
@@ -667,44 +794,57 @@
   }
 
   /* ===== Данные таблицы: чтение и применение ===== */
-  function readRow(tr, withPhoto) {
-    const grades = {};
-    tr.querySelectorAll('.grade-inp').forEach(inp => { grades[inp.dataset.grade] = inp.value; });
-    const row = { name: tr.querySelector('.name-inp').value, grades: grades, n: tr.querySelector('.n-inp').value };
-    if (withPhoto) row.photo = tr.querySelector('.photo-img').getAttribute('src') || '';
-    return row;
-  }
+  const editor = window.createEditorRows(L);
+  const rowObserver = window.IntersectionObserver && new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting && entry.target.isConnected) mountRow(entry.target);
+  }, {rootMargin:'600px'});
 
   function collectTableData() {
-    const rows = [];
-    document.querySelectorAll('#tableBody tr').forEach(tr => rows.push(readRow(tr, true)));
-    return { rows: rows };
+    return {rows:Array.from($('tableBody').children, tr => editor.rows.get(tr))};
+  }
+
+  function mountRow(tr) {
+    if (tr.firstChild) return;
+    rowObserver?.unobserve(tr);
+    tr.classList.remove('rowStub');
+    tr.append(...createRow().childNodes);
+    const r = editor.rows.get(tr);
+    const input = tr.querySelector('.name-inp');
+    input.value = r.name;
+    setRowPhoto(tr, r.photo);
+    tr.querySelectorAll('.grade-inp').forEach(el => { el.value = r.grades[el.dataset.grade]; });
+    tr.querySelector('.n-inp').value = r.n;
+    const ranked = editor.ranks.get(tr);
+    if (ranked) editor.rank(tr, ranked.item, ranked.position);
+    if (nameObserver) nameObserver.observe(input);
   }
 
   function applyTableData(data) {
     clearTableBody();
     data = L.sanitizeTable(data);
     const fragment = document.createDocumentFragment();
-    data.rows.forEach(r => {
-      const tr = createRow();
-      tr.querySelector('.name-inp').value = r.name || '';
-      setRowPhoto(tr, r.photo);
-      tr.querySelectorAll('.grade-inp').forEach(inp => {
-        if (r.grades[inp.dataset.grade] !== undefined) inp.value = r.grades[inp.dataset.grade];
-      });
-      tr.querySelector('.n-inp').value = r.n;
+    const lazy = library && rowObserver && data.rows.length > 60 && matchMedia('(max-width:719px)').matches;
+    data.rows.forEach((row,i) => {
+      const tr = document.createElement('tr');
+      editor.rows.set(tr,row);
+      if (lazy && i >= 12 && i < data.rows.length - 1) {
+        tr.className = 'rowStub';
+        rowObserver.observe(tr);
+      } else mountRow(tr);
       fragment.appendChild(tr);
     });
     $('tableBody').appendChild(fragment);
     refreshTable();
-    setTimeout(() => {
-      document.querySelectorAll('#tableBody .name-inp').forEach(startNameMarquee);
-    }, 80);
+    if (!nameObserver) {
+      setTimeout(() => document.querySelectorAll('#tableBody .name-inp').forEach(startNameMarquee), 80);
+    }
     resetDirty();
   }
 
   function clearTableBody() {
     stopAllMarquee();
+    rowObserver?.disconnect();
+    if (nameObserver) nameObserver.disconnect();
     $('tableBody').replaceChildren();
   }
 
@@ -724,6 +864,12 @@
 
   /* ===== Прокрутка длинных имён (один общий цикл на все поля) ===== */
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const nameObserver = window.createLibrary && window.IntersectionObserver ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) startNameMarquee(entry.target);
+      else stopNameMarquee(entry.target, true);
+    }
+  }) : null;
   const marqueeActive = new Set();
   let marqueeRaf = 0;
   let marqueeLast = 0;
@@ -785,8 +931,8 @@
       return `<div class="export-table-item">
         <span>${name}</span>
         <span class="export-btns">
-          <button type="button" data-name="${name}" data-mode="file">Скачать</button>
-          <button type="button" data-name="${name}" data-mode="copy">Копировать</button>
+          <button type="button" data-name="${name}" data-mode="file">${library ? library.icon('export') : ''}Скачать</button>
+          <button type="button" data-name="${name}" data-mode="copy">${library ? library.icon('copy') : ''}Копировать</button>
         </span>
       </div>`;
     }).join('');
@@ -840,6 +986,7 @@
   }
 
   function downloadText(text, fileName, type) {
+    if (window.AndroidFiles) { window.AndroidFiles.save(fileName, text); return; }
     const blob = new Blob([text], { type: type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -859,7 +1006,7 @@
     try {
       downloadText(json, fileName, 'application/json');
       closeExportSelectModal();
-      UI.snackbar('Таблица «' + name + '» экспортирована');
+      if (!window.AndroidFiles) UI.snackbar('Таблица «' + name + '» экспортирована');
     } catch (err) {
       UI.alert('Не удалось сохранить файл', 'Попробуйте скопировать таблицу кнопкой «Копировать».');
     }
@@ -949,7 +1096,7 @@
   function fabImport() {
     closeFab();
     resetImportLabel();
-    $('importPasteText').value = '';
+    if ($('importPasteText')) $('importPasteText').value = '';
     $('importFileInput').value = '';
     UI.showModal('importFileModal');
   }
@@ -962,23 +1109,45 @@
     UI.showModal('importFileModal');
   }
 
+  async function publishIncoming(incoming) {
+    if (publishing) return false;
+    publishing = true;
+    try {
+      const names = Object.keys(incoming);
+      const order = getTableOrder().concat(names);
+      if (!await commit({put:incoming, library:library && library.data, order})) return false;
+      for (const n of names) state.tables[n] = library ? S.summary(n) : incoming[n];
+      state.order = order;
+      renderTablesList();
+      return true;
+    } finally { publishing = false; }
+  }
+
+  function invalidMessage(title, rows) {
+    const bad = L.invalidCount(rows);
+    return bad ? '«' + title + '», строка ' + bad.line + ', поле «' + bad.field + '». Введите целое число от 0 до 9999.' : '';
+  }
+
   function importSingleTable(data, fileName) {
     closeImportFileModal();
-    const defaultName = L.normalizeTableName(L.getFileNameWithoutExtension(fileName)) || 'Импортированная';
-    showImportNameModal(defaultName, function (finalName) {
+    const defaultName = (typeof data.name === 'string' && L.normalizeTableName(data.name)) || L.normalizeTableName(L.getFileNameWithoutExtension(fileName)) || 'Импортированная';
+    const suggested = hasTable(defaultName) ? L.generateUniqueName(defaultName, Object.keys(state.tables)) : defaultName;
+    showImportNameModal(suggested, async function (finalName) {
       autoSave(false);
       if (hasTable(finalName)) finalName = L.generateUniqueName(finalName, Object.keys(state.tables));
       const now = Date.now();
       const table = Object.assign(L.sanitizeTable(data), { createdAt: now, updatedAt: now });
-      state.tables[finalName] = table;
-      state.order.push(finalName);
-      commit({ put: { [finalName]: table }, order: getTableOrder().slice() });
-      openTable(finalName);
-      UI.snackbar('Таблица «' + finalName + '» импортирована');
+      if (library) table.folder = library.base();
+      if (!await publishIncoming({[finalName]:table})) {
+        UI.snackbar('Таблица не загружена', {actionLabel:'Повторить', onAction:()=>importSingleTable(data,fileName)});
+        return;
+      }
+      if (!library || library.base() === table.folder) await openTable(finalName);
+      if (state.current === finalName) UI.snackbar('Таблица «' + finalName + '» загружена');
     });
   }
 
-  function importManyTables(data) {
+  async function importManyTables(data) {
     const now = Date.now();
     const renamed = [];
     const incoming = Object.create(null);
@@ -992,6 +1161,7 @@
         name = unique;
       }
       incoming[name] = Object.assign(L.sanitizeTable(t), {
+        folder: library && library.base(),
         createdAt: L.toTime(t.createdAt || t.savedAt, now),
         updatedAt: L.toTime(t.updatedAt || t.savedAt, now)
       });
@@ -1003,14 +1173,15 @@
       return;
     }
     autoSave(false);
-    names.forEach(n => { state.tables[n] = incoming[n]; state.order.push(n); });
-    commit({ put: incoming, order: getTableOrder().slice() });
     closeImportFileModal();
-    renderTablesList();
-    UI.snackbar('Импортировано ' + names.length + ' таблиц' + (renamed.length ? '. Переименованы: ' + renamed.join('; ') : ''));
+    if (!await publishIncoming(incoming)) {
+      UI.snackbar('Таблицы не загружены', {actionLabel:'Повторить', onAction:()=>importManyTables(data)});
+      return;
+    }
+    UI.snackbar('Импортировано ' + names.length + ' ' + plural(names.length, 'таблица', 'таблицы', 'таблиц') + (renamed.length ? '. Переименованы: ' + renamed.join('; ') : ''));
   }
 
-  function runImport(raw, fileName) {
+  function runImport(raw, fileName, external = false) {
     let data;
     try {
       data = JSON.parse(raw);
@@ -1027,8 +1198,31 @@
       UI.alert('Файл не похож на таблицу', 'Неверный формат JSON', reopenImportModal);
       return;
     }
+    for (const [title,table] of Array.isArray(data.rows) ? [[fileName,data]] : Object.entries(data)) {
+      if (!Array.isArray(table?.rows)) continue;
+      const badPhoto = table.rows.findIndex(row => row?.photo && L.sanitizeRow(row).photo && !Photo.checkPreview(row.photo));
+      if (badPhoto !== -1) {
+        closeImportFileModal();
+        UI.alert('Загрузка отменена', 'Проверьте размер и формат фотографии в строке ' + (badPhoto + 1), reopenImportModal);
+        return;
+      }
+      const message = invalidMessage(title, table.rows);
+      if (message) {
+        closeImportFileModal();
+        UI.alert('Загрузка отменена', message, reopenImportModal);
+        return;
+      }
+    }
     if (Array.isArray(data.rows)) importSingleTable(data, fileName);
-    else importManyTables(data);
+    else if (external) {
+      const names = Object.keys(data).filter(name => Array.isArray(data[name]?.rows));
+      if (names.length === 1) {
+        importSingleTable({ ...data[names[0]], name: names[0] }, fileName);
+      } else if (names.length) {
+        UI.confirm('Загрузить таблицы?', 'В файле таблиц: ' + names.length,
+          () => importManyTables(data), null, false, 'Загрузить');
+      } else UI.alert('Не удалось загрузить файл', 'В файле нет таблиц.');
+    } else importManyTables(data);
   }
 
   /* ----- Импорт из Excel ----- */
@@ -1039,13 +1233,7 @@
     return /\.(xlsx|xlsm|xltx|xltm)$/i.test(file.name || '');
   }
 
-  function plural(n, one, few, many) {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-  }
+  const plural = L.plural;
 
   async function runExcelImport(file) {
     closeImportFileModal();
@@ -1098,6 +1286,10 @@
     if (!xlsxPending || xlsxBusy) return;
     const chosen = Array.from($('xlsxList').querySelectorAll('input:checked')).map(b => xlsxPending.groups[Number(b.dataset.index)]);
     if (!chosen.length) { $('xlsxStatus').textContent = 'Отметьте хотя бы одну таблицу.'; return; }
+    for (const group of chosen) {
+      const message = invalidMessage(group.title, group.rows);
+      if (message) { $('xlsxStatus').textContent = message; return; }
+    }
     const { workbook } = xlsxPending;
     xlsxBusy = true;
     $('xlsxConfirmBtn').disabled = true;
@@ -1135,14 +1327,13 @@
           name = unique;
         }
         incoming[name] = Object.assign(L.sanitizeTable({ rows: rows }), { createdAt: now, updatedAt: now });
+        if (library) incoming[name].folder = library.base();
       }
       autoSave(false);
       const names = Object.keys(incoming);
-      names.forEach(n => { state.tables[n] = incoming[n]; state.order.push(n); });
-      commit({ put: incoming, order: getTableOrder().slice() });
+      if (!await publishIncoming(incoming)) throw new Error('Запись не выполнена. Повторите загрузку.');
       xlsxBusy = false;
       closeXlsxModal();
-      renderTablesList();
       UI.snackbar('Импортировано из Excel: ' + names.length + ' ' + plural(names.length, 'таблица', 'таблицы', 'таблиц') +
         (photoFailed ? '. Фото не удалось перенести: ' + photoFailed : '') +
         (renamed.length ? '. Переименованы: ' + renamed.join('; ') : ''));
@@ -1161,11 +1352,25 @@
 
   async function handleImportFile() {
     const file = $('importFileInput').files[0];
-    const text = $('importPasteText').value.trim();
+    const text = $('importPasteText')?.value.trim() || '';
+    if (!file && library) {
+      $('importFileInput').click();
+      return;
+    }
     if (!file && !text) {
       closeImportFileModal();
       UI.alert('Нечего импортировать', 'Выберите файл Excel или JSON либо вставьте текст таблицы.', reopenImportModal);
       return;
+    }
+    if (library && file) {
+      const header = await file.slice(0,8).text();
+      const {magic,openMagic} = window.TabelTransfer;
+      if (header === magic || header === openMagic || /\.tabel$/i.test(file.name)) {
+        closeImportFileModal();
+        if (header !== magic && header !== openMagic) UI.alert('Не удалось открыть архив','Проверьте файл и его версию.');
+        else library.archivePanel(file,null,header===openMagic);
+        return;
+      }
     }
     if (file && file.size > IMPORT_MAX_BYTES) {
       closeImportFileModal();
@@ -1183,18 +1388,20 @@
     reader.onload = e => runImport(e.target.result, file.name);
     reader.onerror = function () {
       closeImportFileModal();
-      UI.alert('Не удалось прочитать файл', 'Попробуйте вставить текст таблицы вручную.', reopenImportModal);
+      UI.alert('Не удалось прочитать файл', library ? 'Выберите другой файл.' : 'Попробуйте вставить текст таблицы вручную.', reopenImportModal);
     };
     reader.readAsText(file);
   }
 
   /* ===== Строки таблицы ===== */
+  let rowTemplate;
   function createRow() {
+    if (rowTemplate) return rowTemplate.cloneNode(true);
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td class="cell-photo">
         <div class="photo-wrap">
-          <img class="photo-img" alt="">
+          <img loading="lazy" decoding="async" class="photo-img" alt="">
           <span class="photo-ph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="photo-ph-text">Фото</span></span>
           <input type="file" accept="image/*,.heic,.heif" class="photo-inp" aria-label="Загрузить фото">
         </div>
@@ -1215,6 +1422,8 @@
         <button class="del-row-btn" type="button" aria-label="Удалить строку">×</button>
       </td>
     `;
+    if (library) tr.querySelector('.del-row-btn').innerHTML = library.icon('trash');
+    rowTemplate = tr.cloneNode(true);
     return tr;
   }
 
@@ -1245,6 +1454,7 @@
       const dataUrl = await Photo.process(file);
       if (tr.isConnected) {
         if (lbl) lbl.textContent = oldLabel || 'Фото';
+        editor.rows.set(tr,{...editor.rows.get(tr),photo:dataUrl});
         setRowPhoto(tr, dataUrl);
         markDirty();
       }
@@ -1268,7 +1478,7 @@
 
   /* ===== Пересчёт, места и сортировка ===== */
   function updateRowTotals(tr) {
-    const calc = L.calcRow(readRow(tr, false));
+    const calc = L.calcRow(editor.rows.get(tr));
     tr.querySelector('.total-count').textContent = calc.count;
     tr.querySelector('.total-score').textContent = calc.score;
   }
@@ -1277,27 +1487,20 @@
   function refreshTable() {
     const tb = $('tableBody');
     const trs = Array.from(tb.children);
-    const ranked = L.rankRows(trs.map(tr => readRow(tr, false)));
+    const ranked = L.rankRows(trs.map(tr => editor.rows.get(tr)));
     if (ranked.some((item, i) => item.index !== i)) {
       const frag = document.createDocumentFragment();
       ranked.forEach(item => frag.appendChild(trs[item.index]));
       tb.appendChild(frag);
     }
-    ranked.forEach(item => {
-      const tr = trs[item.index];
-      tr.querySelector('.total-count').textContent = item.count;
-      tr.querySelector('.total-score').textContent = item.score;
-      const cell = tr.querySelector('.row-num');
-      cell.textContent = item.place;
-      cell.classList.toggle('rank-place-1', item.medal === 1);
-      cell.classList.toggle('rank-place-2', item.medal === 2);
-      cell.classList.toggle('rank-place-3', item.medal === 3);
-    });
+    ranked.forEach((item,i) => editor.rank(trs[item.index],item,i+1));
   }
 
   function addRow() {
     const tr = createRow();
+    editor.rows.set(tr,L.sanitizeRow({}));
     $('tableBody').appendChild(tr);
+    if (nameObserver) nameObserver.observe(tr.querySelector('.name-inp'));
     refreshTable();
     markDirty();
     closeEditorFab();
@@ -1314,24 +1517,19 @@
   tbody.addEventListener('input', function (e) {
     const target = e.target;
     if (target.type === 'file' || target.tagName === 'BUTTON' || target.type === 'checkbox') return;
+    const numeric = target.matches('.grade-inp,.n-inp');
+    if (numeric && !validateNumberField(target)) return;
+    editor.edit(target);
     markDirty();
-    if (target.classList.contains('grade-inp') || target.classList.contains('n-inp')) {
-      validateNumberField(target);
-      updateRowTotals(target.closest('tr'));
-    }
+    if (numeric) updateRowTotals(target.closest('tr'));
   });
 
-  // Поле принимает целые числа от 0 до 9999; ошибку видно сразу, а не после сохранения.
   function validateNumberField(inp) {
-    const v = inp.value.trim();
-    let bad = inp.validity && inp.validity.badInput;
-    if (!bad && v !== '') {
-      const n = Number(v);
-      bad = !isFinite(n) || n < 0 || n > 9999 || Math.floor(n) !== n;
-    }
+    const bad = inp.validity.badInput || !L.validCount(inp.value);
     const was = inp.getAttribute('aria-invalid') === 'true';
     if (bad) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
     if (bad && !was) UI.snackbar('Введите целое число от 0 до 9999');
+    return !bad;
   }
 
   // Enter переходит в то же поле следующей строки.
@@ -1340,6 +1538,7 @@
     const td = e.target.closest('td');
     const next = td && td.parentElement.nextElementSibling;
     if (!next) return;
+    mountRow(next);
     const field = next.children[Array.prototype.indexOf.call(td.parentElement.children, td)];
     const target = field && field.querySelector('input');
     if (!target) return;
@@ -1361,6 +1560,7 @@
     const target = e.target;
     if (target.classList.contains('name-inp')) startNameMarquee(target);
     if (target.classList.contains('grade-inp') || target.classList.contains('n-inp')) {
+      if (target.getAttribute('aria-invalid') === 'true') editor.restore(target);
       // Пока пользователь переходит между полями одной строки, строку не двигаем:
       // иначе она «убегает» из-под курсора. Пересортировка — когда фокус ушёл из строки.
       const next = e.relatedTarget;
@@ -1428,6 +1628,7 @@
   /* ===== Запуск ===== */
   async function init() {
     try {
+      if (window.openVault && !window.AndroidFiles) throw new Error('Android bridge unavailable');
       const data = await S.open({
         onBlocked: () => UI.snackbar('Закройте другие вкладки приложения, чтобы завершить обновление хранилища.')
       });
@@ -1437,11 +1638,31 @@
         UI.snackbar('Постоянное хранилище недоступно: данные сохраняются во временном хранилище браузера.');
       }
     } catch (error) {
+      if (window.AndroidFiles || window.openVault) throw error;
       console.error('Ошибка инициализации хранилища:', error);
     }
-    S.subscribe(scheduleExternalSync);
+    if (window.createLibrary && S.mode === 'indexeddb') {
+      library = await window.createLibrary({state, getTableOrder, commit, openTable, showRenameModal,
+        autoSave, closeEditorFab, plural, fabImport, goHome, runImport});
+    } else S.subscribe(scheduleExternalSync);
     showHome();
+    if (library && window.AndroidFiles?.restoring?.()) await library.resume();
+    if (window.AndroidFiles?.ready) window.AndroidFiles.ready();
   }
 
-  init();
+  if (window.AndroidFiles || window.openVault) {
+    $('homeView').style.display = 'none';
+    $('fabContainer').style.display = 'none';
+    const progress = document.createElement('p');
+    progress.id = 'storageProgress';
+    progress.textContent = 'Открываем защищённое хранилище…';
+    document.body.append(progress);
+    init().then(()=>progress.remove()).catch(()=>{
+      const retry = document.createElement('button');
+      retry.textContent = 'Повторить';
+      retry.onclick = () => location.reload();
+      progress.textContent = 'Не удалось открыть хранилище. Проверьте свободное место и разблокировку телефона. Не удаляйте приложение и его данные. ';
+      progress.append(retry);
+    });
+  } else init();
 })();

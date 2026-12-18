@@ -52,6 +52,7 @@
   }
 
   function showModal(el) {
+    if (window.createLibrary) hideSnackbar();
     if (typeof el === 'string') el = $(el);
     if (!el) return;
     const already = stack.find(s => s.el === el);

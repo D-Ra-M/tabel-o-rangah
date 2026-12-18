@@ -1,10 +1,10 @@
 {
   "name": "tabel-o-rangah",
-  "version": "1.1.0",
+  "version": "3.7.0",
   "private": true,
-  "description": "Табель о рангах — PWA для таблиц оценок и рейтингов",
+  "description": "Табель о рангах — Android-приложение для таблиц оценок и рейтингов",
   "scripts": {
-    "serve": "python3 -m http.server 8080",
+    "serve": "python3 -m http.server 8080 --directory assets",
     "lint": "eslint .",
     "test": "node --test tests/*.test.js",
     "check": "node scripts/check-project.js",

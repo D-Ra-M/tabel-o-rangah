@@ -66,7 +66,7 @@
         frameReady = null;
         frame = null;
         iframe.remove();
-        reject(new Error('Для обработки HEIC/HEIF требуется интернет. Выберите JPG или PNG либо повторите попытку позже.'));
+        reject(new Error('Не удалось запустить встроенный конвертер HEIC/HEIF. Выберите JPG или PNG.'));
       };
       const timer = setTimeout(fail, 20000);
       iframe._onReady = () => { clearTimeout(timer); resolve(iframe); };
@@ -91,6 +91,62 @@
   }
 
   /* ---------- Превью ---------- */
+  // Check dimensions before decoding. A small compressed file can expand to
+  // a bitmap larger than the entire WebView heap.
+  function checkDimensions(buffer) {
+    const d = new DataView(buffer);
+    const length = buffer.byteLength;
+    const valid = (w,h) => {
+      if (!w || !h || w > 16384 || h > 16384 || w*h > 24000000) {
+        throw new Error('Слишком большое разрешение фото. Выберите изображение до 24 мегапикселей.');
+      }
+      return true;
+    };
+    if (length < 24) return false;
+    const tag = d.getUint32(0);
+    if (tag === 0x89504e47) return valid(d.getUint32(16),d.getUint32(20));
+    if ((tag >>> 8) === 0x474946) return valid(d.getUint16(6,true),d.getUint16(8,true));
+    if (tag === 0x52494646 && length >= 30 && d.getUint32(8) === 0x57454250) {
+      const mode = d.getUint32(12);
+      if (mode === 0x56503858) return valid(1+(d.getUint32(24,true)&0xffffff),1+(d.getUint32(26,true)>>>8));
+      if (mode === 0x5650384c) {
+        const bits=d.getUint32(21,true);
+        return valid(1+(bits&16383),1+((bits>>>14)&16383));
+      }
+      if (mode === 0x56503820) return valid(d.getUint16(26,true)&16383,d.getUint16(28,true)&16383);
+    }
+    if (d.getUint16(0) === 0xffd8) {
+      let i=2;
+      while (i+9<length && d.getUint8(i++)===255) {
+        while (i<length && d.getUint8(i)===255) i++;
+        if (i+8>=length) break;
+        const marker=d.getUint8(i++);
+        if (marker>=192 && marker<=207 && ![196,200,204].includes(marker))
+          return valid(d.getUint16(i+5),d.getUint16(i+3));
+        const size=d.getUint16(i);
+        if (size<2 || marker===218) break;
+        i+=size;
+      }
+    }
+    if (d.getUint32(4) === 0x66747970) {
+      let found=false;
+      for(let i=8;i+16<=length;i++) {
+        if(d.getUint32(i)===0x69737065 && d.getUint32(i-4)===20)
+          found=valid(d.getUint32(i+8),d.getUint32(i+12));
+      }
+      return found;
+    }
+    return false;
+  }
+
+  function checkPreview(url) {
+    if (!url) return true;
+    try {
+      const binary=atob(url.slice(url.indexOf(',')+1));
+      return checkDimensions(Uint8Array.from(binary,c=>c.charCodeAt(0)).buffer);
+    } catch { return false; }
+  }
+
   async function loadBitmap(blob) {
     try {
       if (typeof createImageBitmap === 'function') return await createImageBitmap(blob);
@@ -138,10 +194,13 @@
 
   // Файл (JPG/PNG/WebP/AVIF/GIF/HEIC) -> data-URL с компактным JPEG-превью.
   async function process(file) {
+    if (file.size > MAX_INPUT) throw new Error('Размер фотографии превышает 30 МБ.');
+    if (!checkDimensions(await file.slice(0,2097152).arrayBuffer()))
+      throw new Error('Не удалось определить размер фотографии. Выберите JPG или PNG.');
     let source = file;
     if (isHeic(file)) source = await convertHeic(file);
     return bitmapToThumb(await loadBitmap(source));
   }
 
-  window.TabelPhoto = { MAX_INPUT, isHeic, process };
+  window.TabelPhoto = { MAX_INPUT, isHeic, process, checkPreview };
 })();

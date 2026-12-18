@@ -7,7 +7,6 @@
 
   const MAX_NAME = 60;          // длина названия таблицы
   const MAX_ROW_NAME = 200;     // длина имени в строке
-  const MAX_ROWS = 500;         // строк в таблице
   const PHOTO_MAX_LEN = 3000000; // допустимая длина data-URL фото при импорте
   const PHOTO_RE = /^data:image\/(png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+\/=]+$/;
 
@@ -55,9 +54,36 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
+  // The same domain applies to grade counts, lateness and absences.
+  function validCount(value) {
+    if (value == null || value === '') return true;
+    if (typeof value !== 'string' && typeof value !== 'number') return false;
+    const text = String(value).trim();
+    return /^\d+(?:[.,]0+)?$/.test(text) && Number(text.replace(',', '.')) <= 9999;
+  }
+
   function cleanNum(v) {
-    const n = parseFloat(v);
-    return isFinite(n) ? String(Math.max(-9999, Math.min(9999, n))) : '';
+    if (!validCount(v) || v == null || v === '') return '';
+    return String(Number(String(v).trim().replace(',', '.')));
+  }
+
+  function invalidCount(rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      for (const key of GRADE_KEYS.concat('n')) {
+        const value = key === 'n' ? row.n : row.grades?.[key];
+        if (!validCount(value)) return {line:i+1, field:key==='n'?'Н':key==='0'?'О':key};
+      }
+    }
+    return null;
+  }
+
+  function plural(n, one, few, many) {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
   }
 
   function toTime(v, fallback) {
@@ -77,7 +103,7 @@
   }
 
   function sanitizeTable(t) {
-    const rows = (t && Array.isArray(t.rows)) ? t.rows.slice(0, MAX_ROWS) : [];
+    const rows = (t && Array.isArray(t.rows)) ? t.rows : [];
     return { rows: rows.map(sanitizeRow) };
   }
 
@@ -92,8 +118,7 @@
   }
 
   function num(v) {
-    const n = parseFloat(v);
-    return isFinite(n) ? n : 0;
+    return Number(cleanNum(v));
   }
 
   function round2(x) {
@@ -124,7 +149,7 @@
   /*
    * Ранжирование. Возвращает массив в порядке показа:
    *   [{ index, place, medal, empty, count, score }]
-   * Пустые строки идут в конец и места не получают.
+   * Пустые строки идут в конец, получают номер без медали.
    * Равные баллы делят место (1, 2, 2, 4), порядок равных сохраняется.
    */
   function rankRows(rows) {
@@ -156,10 +181,10 @@
   }
 
   const api = {
-    MAX_NAME, MAX_ROW_NAME, MAX_ROWS, PHOTO_MAX_LEN, PHOTO_RE,
+    MAX_NAME, MAX_ROW_NAME, PHOTO_MAX_LEN, PHOTO_RE,
     GRADE_KEYS, GRADE_WEIGHTS, ABSENCE_WEIGHT,
     escapeHtml, formatDate, generateUniqueName, getFileNameWithoutExtension,
-    normalizeTableName, dayKey, cleanNum, toTime,
+    normalizeTableName, dayKey, plural, validCount, invalidCount, cleanNum, toTime,
     sanitizeRow, sanitizeTable, normalizeTable,
     calcRow, isRowEmpty, rankRows
   };

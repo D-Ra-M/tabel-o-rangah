@@ -15,7 +15,7 @@
 
   const L = window.TabelLogic;
   const DB_NAME = 'TabelORangahStorage';
-  const DB_VERSION = 3;
+  const DB_VERSION = window.AndroidFiles ? 6 : 3;
   const CHANNEL_NAME = 'tabel-o-rangah-sync';
   const tabId = Math.random().toString(36).slice(2);
 
@@ -92,6 +92,7 @@
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
         const d = request.result;
+        if (window.AndroidFiles && !d.objectStoreNames.contains('vault')) d.createObjectStore('vault');
         ['data', 'backups'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); });
         if (!d.objectStoreNames.contains('tables')) d.createObjectStore('tables', { keyPath: 'name' });
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' });
@@ -157,23 +158,42 @@
 
     // Одна суточная копия «как было до первой правки за день». Своя транзакция:
     // сбой копии (например, нет места) не должен мешать самому сохранению.
+    let savedDay;
     function ensureDailyBackup() {
+      if (savedDay === L.dayKey()) return Promise.resolve();
       return new Promise(resolve => {
         try {
           const today = L.dayKey();
           const tx = db.transaction(['tables', 'meta', 'backups'], 'readwrite');
           const backups = tx.objectStore('backups');
-          const getReq = backups.get('latest');
+          let ready = false;
+          const meta = tx.objectStore('meta');
+          const getReq = meta.get('backupDay');
           getReq.onsuccess = () => {
             const cur = getReq.result;
-            if (cur && cur.day === today) return;
+            if (cur && cur.value === today) { ready = true; return; }
+            // Older versions have no separate day marker.
+            if (!cur) {
+              const old = backups.get('latest');
+              old.onsuccess = () => {
+                if (old.result && old.result.day === today) markReady();
+                else snapshot();
+              };
+            } else snapshot();
+          };
+          function markReady() {
+            meta.put({ id: 'backupDay', value: today });
+            ready = true;
+          }
+          function snapshot() {
             const tReq = tx.objectStore('tables').getAll();
             const oReq = tx.objectStore('meta').get('order');
             let pending = 2;
             const step = () => {
               if (--pending) return;
               if (!tReq.result.length) return;
-              const tables = {};
+              const tables = Object.create(null);
+              markReady();
               tReq.result.forEach(r => { tables[r.name] = r.data; });
               backups.put({
                 id: 'latest', day: today, createdAt: Date.now(), tables,
@@ -182,8 +202,8 @@
             };
             tReq.onsuccess = step;
             oReq.onsuccess = step;
-          };
-          tx.oncomplete = () => resolve();
+          }
+          tx.oncomplete = () => { if (ready) savedDay = today; resolve(); };
           tx.onerror = () => resolve();
           tx.onabort = () => resolve();
         } catch (e) { resolve(); }
@@ -195,10 +215,14 @@
       const remove = (change && change.remove) || [];
       const names = Object.keys(put).concat(remove);
       return enqueue(async () => {
-        await ensureDailyBackup();
+        if (names.length && !change.purge) await ensureDailyBackup();
         await new Promise((resolve, reject) => {
           const tx = db.transaction(['tables', 'meta'], 'readwrite');
           const tables = tx.objectStore('tables');
+          const meta = tx.objectStore('meta');
+          if (change.library) meta.put({ id: 'library', value: change.library });
+          for (const entry of change.archive || []) meta.put(entry);
+          for (const id of change.purge || []) meta.delete(id);
           remove.forEach(name => tables.delete(name));
           Object.keys(put).forEach(name => tables.put({ name, data: put[name] }));
           if (change && change.order) tx.objectStore('meta').put({ id: 'order', value: change.order });
@@ -219,7 +243,12 @@
       return { day: rec.day, createdAt: rec.createdAt, tables, order: consistentOrder(rec.order, tables) };
     }
 
-    return { mode: 'indexeddb', loadAll, commit, getBackup, migrateLegacy };
+    async function readMeta(id) {
+      const record = await reqP(db.transaction('meta').objectStore('meta').get(id));
+      return record && record.value;
+    }
+
+    return { readMeta, mode: 'indexeddb', loadAll, commit, getBackup, migrateLegacy };
   }
 
   /* ---------------- Запасной драйвер: localStorage ---------------- */
@@ -262,9 +291,12 @@
     try {
       const db = await openDb(options && options.onBlocked);
       driver = createIdbDriver(db);
-      await driver.migrateLegacy();
+      if (window.AndroidFiles) {
+        driver = await window.openVault(db, driver.migrateLegacy, enqueue, reqP);
+      } else await driver.migrateLegacy();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     } catch (e) {
+      if (window.AndroidFiles) throw e;
       console.warn('IndexedDB недоступна, используется localStorage:', e);
       driver = createLocalDriver();
     }
@@ -274,6 +306,20 @@
 
   window.TabelStorage = {
     open,
+    remember: route => driver.remember(route),
+    resume: () => driver.resume(),
+    expand: (table,editing) => driver.expand(table,editing),
+    transferPlan: () => driver.transferPlan(),
+    exportArchive: (...args) => driver.exportArchive(...args),
+    installArchive: (...args) => driver.installArchive(...args),
+    forgetRows: () => driver.forgetRows(),
+    versions: (...args) => driver.versions(...args),
+    previous: (...args) => driver.previous(...args),
+    cleanHistory: () => driver.cleanHistory(),
+    saveDraft: (name,table) => driver.saveDraft(name,table),
+    readDraft: table => driver.readDraft(table),
+    summary: name => driver.summary(name),
+    readMeta: id => driver.readMeta(id),
     loadAll: () => driver.loadAll(),
     commit: change => driver.commit(change),
     getBackup: () => driver.getBackup(),
