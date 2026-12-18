@@ -1,0 +1,28 @@
+PASS two complete tables shared
+PASS pause flush and restored editor
+PASS missing key blocks access without clearing records
+PASS current catalog restored from mirror
+PASS storage failure keeps the editor open and retry survives reload
+PASS snapshot and rename preserve complete row data
+PASS multiple saves, rename and folder change, reload, time lookup, read-only preview and copy
+PASS trash restore, partial and full expiration at seven days, active table intact
+PASS one edited count writes one new row, no photo rewrites
+PASS version history restored as a separate copy
+PASS protected folders require authentication before transfer
+PASS wrong password, truncated archive and trailing bytes leave catalog empty
+PASS restore on a different device key, nested folders, password, photos and trash
+PASS folder retry delay after five failures persists across reload
+PASS reject oversized image before bitmap decoding
+PASS open archive without password, separate device key, folder locks kept
+PASS edit, validate and reopen 499
+PASS edit, validate and reopen 500
+PASS edit, validate and reopen 501
+PASS edit, validate and reopen 1000
+PASS sharing Без фото
+PASS sharing Вместе с фото
+PASS encrypted draft after failed write, lock, reload, unlock and retry
+PASS double write failure keeps unsaved editor open
+PASS JSON 501 rows, atomic failure, retry and plural
+PASS rename rollback and retry without duplicates
+PASS invalid JSON batch and Excel count blocked
+PASS Excel 501 rows, write failure, retry and final grade

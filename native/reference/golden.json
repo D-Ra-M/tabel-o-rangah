@@ -1,0 +1,162 @@
+{
+  "rows": [
+    {
+      "name": "А",
+      "grades": {
+        "5": 1
+      }
+    },
+    {
+      "name": "Б",
+      "grades": {
+        "4": 1
+      }
+    },
+    {
+      "name": "В",
+      "grades": {
+        "5": 1
+      },
+      "n": 1
+    },
+    {
+      "name": "Г",
+      "grades": {
+        "0": 1,
+        "1": 1,
+        "2": 1,
+        "3": 1
+      }
+    },
+    {},
+    {
+      "name": "Д",
+      "grades": {
+        "0": 1
+      },
+      "n": 2
+    },
+    {
+      "name": "Е"
+    }
+  ],
+  "ranking": [
+    {
+      "index": 0,
+      "empty": false,
+      "count": 1,
+      "score": 10,
+      "place": 1,
+      "medal": 1
+    },
+    {
+      "index": 1,
+      "empty": false,
+      "count": 1,
+      "score": 8,
+      "place": 2,
+      "medal": 2
+    },
+    {
+      "index": 2,
+      "empty": false,
+      "count": 1,
+      "score": 8,
+      "place": 2,
+      "medal": 2
+    },
+    {
+      "index": 3,
+      "empty": false,
+      "count": 3,
+      "score": 1,
+      "place": 4,
+      "medal": 0
+    },
+    {
+      "index": 6,
+      "empty": false,
+      "count": 0,
+      "score": 0,
+      "place": 5,
+      "medal": 0
+    },
+    {
+      "index": 5,
+      "empty": false,
+      "count": 0,
+      "score": -5,
+      "place": 6,
+      "medal": 0
+    },
+    {
+      "index": 4,
+      "empty": true,
+      "count": 0,
+      "score": 0,
+      "place": 7,
+      "medal": 0
+    }
+  ],
+  "boundaries": [
+    {
+      "grades": {
+        "3": 9999,
+        "4": 9999,
+        "5": 9999
+      }
+    },
+    {
+      "grades": {
+        "0": 9999,
+        "1": 9999,
+        "2": 9999
+      },
+      "n": 9999
+    }
+  ],
+  "results": [
+    {
+      "count": 29997,
+      "score": 229977
+    },
+    {
+      "count": 19998,
+      "score": -59994
+    }
+  ],
+  "counts": [
+    {
+      "value": "",
+      "valid": true
+    },
+    {
+      "value": 0,
+      "valid": true
+    },
+    {
+      "value": "1,0",
+      "valid": true
+    },
+    {
+      "value": 9999,
+      "valid": true
+    },
+    {
+      "value": 10000,
+      "valid": false
+    },
+    {
+      "value": -1,
+      "valid": false
+    },
+    {
+      "value": 1.5,
+      "valid": false
+    },
+    {
+      "value": "NaN",
+      "valid": false
+    }
+  ]
+}
