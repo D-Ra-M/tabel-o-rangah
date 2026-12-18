@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Табель · Альфа</string>
+    <string name="title">Табель о рангах</string>
+    <string name="version">1.0 · Альфа 1</string>
+    <string name="empty">Таблиц пока нет</string>
+    <string name="description">В этой сборке можно выбрать тему. Создание таблиц появится позже.</string>
+    <string name="appearance">Оформление</string>
+    <string name="system">Как на телефоне</string>
+    <string name="light">Светлая</string>
+    <string name="dark">Тёмная</string>
+    <string name="failure">Настройки недоступны. Проверьте свободное место.</string>
+    <color name="alpha_background">#253E52</color>
+    <color name="background">#F5F8F5</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
