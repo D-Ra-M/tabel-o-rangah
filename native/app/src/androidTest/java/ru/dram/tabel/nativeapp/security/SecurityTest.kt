@@ -22,7 +22,7 @@ class SecurityTest {
     private val name = "security-${UUID.randomUUID()}.db"
     private val target = context.getDatabasePath("$name.vault")
     private val envelope = File(context.noBackupFilesDir, "$name.vault.key")
-    private val keys = DeviceKeys("tabel.database.$name")
+    private val keys = DeviceKeys("tabel.database.$name.vault")
 
     @After
     fun cleanup() {
@@ -72,7 +72,9 @@ class SecurityTest {
         GradeStore(db).openExample()
         db.close()
         val before = target.readBytes()
+        assertTrue(keys.present())
         keys.delete()
+        assertFalse(keys.present())
         assertTrue(runCatching { open() }.isFailure)
         assertArrayEquals(before, target.readBytes())
     }
