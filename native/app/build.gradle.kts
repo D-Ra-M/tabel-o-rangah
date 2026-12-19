@@ -34,13 +34,13 @@ android {
         create("rc") {
             initWith(getByName("release"))
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-rc02"
+            versionNameSuffix = "-rc03"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-rc02-debug"
+            versionNameSuffix = "-rc03-debug"
         }
     }
     sourceSets["androidTest"].assets.srcDir("schemas")

@@ -2,7 +2,6 @@ package ru.dram.tabel.nativeapp
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -12,15 +11,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun PhotoPicker(session: EditorSession, ui: EditorUi) {
-    val context = LocalContext.current
+    val notify = LocalNotice.current
     var pending by rememberSaveable(session.sheet.id) { mutableStateOf<Long?>(null) }
     fun failed() {
         pending = null
-        Toast.makeText(context, "Не удалось открыть фото. Выберите другой файл.", Toast.LENGTH_LONG).show()
+        notify("Не удалось открыть фото. Выберите другой файл.")
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val id = pending

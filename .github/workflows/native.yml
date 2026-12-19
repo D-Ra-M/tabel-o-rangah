@@ -36,14 +36,14 @@ jobs:
           node reference/golden.cjs | diff - reference/golden.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Tabel-1.0-rc02-tests
+          name: Tabel-1.0-rc03-tests
           path: |
             native/app/build/outputs/apk/debug/app-debug.apk
             native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Tabel-1.0-rc02
+          name: Tabel-1.0-rc03
           path: native/app/build/outputs/apk/rc/app-rc.apk
           if-no-files-found: error
       - name: Enable KVM
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Tabel-1.0-rc02-tests
+          name: Tabel-1.0-rc03-tests
           path: apks
       - name: Enable KVM and collect APKs
         run: |

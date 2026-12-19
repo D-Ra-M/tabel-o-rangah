@@ -54,6 +54,8 @@ def restart():
 
 def create(label, name, icon=False):
     tap(wait_for(**{'content-desc' if icon else 'text': label}))
+    wait_for(text='Сохранить')
+    Path(f'app/build/reports/screens/form-{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     tap(wait_for(**{'class': 'android.widget.EditText'}))
     adb('shell', 'input', 'text', name)
     tap(wait_for(text='Сохранить'))
@@ -126,3 +128,11 @@ finally:
     Path('app/build/reports/screens/portrait.png').write_bytes(adb('exec-out','screencap','-p'))
     Path('app/build/reports/chooser.xml').write_bytes(adb('exec-out','cat','/sdcard/chooser.xml'))
     Path('app/build/reports/crash.txt').write_bytes(adb('logcat','-b','crash','-d'))
+
+restart()
+tap(wait_for(**{"content-desc": "Действия"}))
+tap(wait_for(text="Сортировка"))
+wait_for(text="Папки")
+Path('app/build/reports/screens/sort.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+tap(wait_for(text="Готово"))
+wait_for(text="Group")

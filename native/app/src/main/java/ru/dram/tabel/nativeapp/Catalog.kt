@@ -19,11 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -68,21 +65,7 @@ internal fun Catalog(model: CatalogModel) {
             drawerState = drawer,
             gesturesEnabled = page.sheet == null,
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.padding(16.dp)) {
-                        Heading("Папки")
-                        Tree(page.tree, emptySet(), Modifier.weight(1f)) {
-                            model.open(it)
-                            hide()
-                        }
-                        Action({
-                            model.open(null, true)
-                            hide()
-                        }, Icons.Default.Delete, secondary = true) {
-                            Text("Корзина")
-                        }
-                    }
-                }
+                FolderDrawer(model, hide)
             },
         ) {
             val nested = page.folder != null || page.sheet != null || page.bin
@@ -121,15 +104,15 @@ private fun SelectionBar(model: CatalogModel, ui: Browser) {
                 model.change(ui.selected, Operation.Restore)
                 ui.clear()
             }) {
-                Icon(Icons.Default.Refresh, "Восстановить")
+                Glyph(R.drawable.ic_restore, "Восстановить")
             }
         } else {
-            IconButton(onClick = { ui.popup = Popup.Move }) { Icon(Icons.AutoMirrored.Filled.Send, "Переместить") }
+            IconButton(onClick = { ui.popup = Popup.Move }) { Glyph(R.drawable.ic_folder, "Переместить") }
         }
         IconButton(onClick = { ui.popup = if (model.directory.bin) Popup.Erase else Popup.Trash }) {
-            Icon(Icons.Default.Delete, "Удалить", tint = MaterialTheme.colorScheme.error)
+            Icon(painterResource(R.drawable.ic_trash), "Удалить", tint = MaterialTheme.colorScheme.error)
         }
-        IconButton(onClick = ui::clear) { Icon(Icons.Default.Close, "Отмена") }
+        IconButton(onClick = ui::clear) { Glyph(R.drawable.ic_close, "Отмена") }
     }
 }
 
@@ -229,5 +212,30 @@ private fun BottomActions(model: CatalogModel, ui: Browser) {
         SelectionBar(model, ui)
     } else if (!page.bin) {
         CreateButton(model, ui)
+    }
+}
+
+@Composable
+private fun FolderDrawer(model: CatalogModel, hide: () -> Unit) {
+    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Heading("Папки") }
+                IconButton(onClick = hide) { Glyph(R.drawable.ic_close, "Закрыть") }
+            }
+            Tree(model.directory.tree, emptySet(), Modifier.weight(1f)) {
+                model.open(it)
+                hide()
+            }
+            androidx.compose.material3.Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                MenuLine(R.drawable.ic_trash, "Корзина") {
+                    model.open(null, true)
+                    hide()
+                }
+            }
+        }
     }
 }

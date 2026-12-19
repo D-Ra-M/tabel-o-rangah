@@ -35,6 +35,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private const val NIGHT_SNACK = 0xFFF2F2F7
+private const val DAY_SNACK = 0xFF222222
+private const val NIGHT_SNACK_TEXT = 0xFF1C1C1E
+private const val NIGHT_ERROR = 0xFFFF8A80
+private const val DAY_ERROR = 0xFFB71C1C
+private const val NIGHT_ON_ERROR = 0xFF42100D
 private const val DAY_BACKGROUND = 0xFFF4F6F5
 private const val DAY_PRIMARY = 0xFF08794E
 private const val DAY_ON_SURFACE = 0xFF19251F
@@ -89,6 +95,10 @@ internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
         onPrimary = if (dark) Color(NIGHT_INK) else Color.White,
         onPrimaryContainer = palette.primary,
         onBackground = palette.onSurface,
+        inverseSurface = if (dark) Color(NIGHT_SNACK) else Color(DAY_SNACK),
+        inverseOnSurface = if (dark) Color(NIGHT_SNACK_TEXT) else Color.White,
+        error = if (dark) Color(NIGHT_ERROR) else Color(DAY_ERROR),
+        onError = if (dark) Color(NIGHT_ON_ERROR) else Color.White,
         outline = palette.onSurfaceVariant,
         secondary = palette.primary,
         surfaceVariant = Color(if (dark) NIGHT_INPUT else DAY_INPUT),
@@ -98,7 +108,7 @@ internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
         secondaryContainer = palette.primaryContainer,
         onSecondaryContainer = palette.primary,
     )
-    MaterialTheme(colorScheme = colors, shapes = shapes, typography = type, content = content)
+    MaterialTheme(colorScheme = colors, shapes = shapes, typography = type) { NoticeHost(content) }
 }
 
 @Composable
@@ -147,7 +157,24 @@ internal fun Action(
         content()
     }
     if (secondary) {
-        TextButton(onClick, modifier, enabled, content = body)
+        TextButton(
+            onClick,
+            modifier,
+            enabled,
+            shape = MaterialTheme.shapes.medium,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                contentColor = if (icon.name.endsWith("Delete")) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+        ) {
+            ActionMark(icon)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface
+            ) { androidx.compose.foundation.layout.Row(Modifier.weight(1f), content = content) }
+        }
     } else {
         Button(onClick, modifier, enabled, shape = MaterialTheme.shapes.large, content = body)
     }

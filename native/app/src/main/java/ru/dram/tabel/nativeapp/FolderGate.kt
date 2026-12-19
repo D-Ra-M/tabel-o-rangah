@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,8 +123,10 @@ internal fun FolderPrompt(activity: FragmentActivity, gate: FolderGate, item: Ch
                             }
                         }
                     }
-                    Text(error)
-                    TextButton(gate::cancel) { Text("Отмена") }
+                    if (error.isNotEmpty()) {
+                        Text(error, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+                    }
+                    FormButton(gate::cancel, icon = R.drawable.ic_close) { Text("Отмена") }
                 }
             }
         }
@@ -153,12 +154,12 @@ private fun GateFields(
         Text("Минимум 6 символов")
         SecretField("Повторите пароль", repeat) { repeat = it }
         if (supported) {
-            TextButton({ bio = !bio }) {
+            InlineAction(icon = R.drawable.ic_lock, onClick = { bio = !bio }) {
                 Text(if (bio) "Биометрия включена" else "Включить биометрию")
             }
         }
     } else {
-        TextButton({
+        InlineAction(icon = R.drawable.ic_restore, onClick = {
             recovery = !recovery
             password = ""
         }) {
@@ -172,7 +173,9 @@ private fun GateFields(
     ) { Text(if (recovery) "Снять пароль по коду" else item.action.title) }
     if (supported && item.action != GateAction.Remove && !recovery) {
         alias?.let { key ->
-            TextButton({ activity.authenticate(key) { if (it) gate.finish(item, false) } }) {
+            InlineAction(icon = R.drawable.ic_unlock, onClick = {
+                activity.authenticate(key) { if (it) gate.finish(item, false) }
+            }) {
                 Text("Войти по биометрии")
             }
         }

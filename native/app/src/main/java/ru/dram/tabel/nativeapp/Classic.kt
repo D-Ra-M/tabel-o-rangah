@@ -56,10 +56,11 @@ internal fun SheetPanel(
     title: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit,
     text: @Composable () -> Unit,
-    dismissButton: @Composable () -> Unit = {}
+    dismissButton: (@Composable () -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        sheetMaxWidth = 540.dp,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -71,9 +72,18 @@ internal fun SheetPanel(
                 IconButton(onDismissRequest) { Glyph(R.drawable.ic_close, "Закрыть") }
             }
             Box(Modifier.weight(1f, fill = false).padding(vertical = 10.dp)) { text() }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                dismissButton()
-                confirmButton()
+            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f && dismissButton != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    confirmButton()
+                    dismissButton()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (dismissButton != null) {
+                        Box(Modifier.weight(1f)) { dismissButton() }
+                    }
+                    Box(Modifier.weight(1f)) { confirmButton() }
+                }
             }
         }
     }
@@ -81,7 +91,12 @@ internal fun SheetPanel(
 
 @Composable
 internal fun MenuLine(icon: Int, label: String, enabled: Boolean = true, click: () -> Unit) {
-    TextButton(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+    TextButton(
+        onClick = click,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        shape = MaterialTheme.shapes.medium
+    ) {
         Glyph(icon, modifier = Modifier.padding(end = 14.dp))
         Text(
             label,

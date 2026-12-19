@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -80,12 +79,9 @@ internal fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: (
         Exchange(model, ui)
     }
     ui.query?.let {
-        OutlinedTextField(
+        FormField(
             it,
             { ui.query = it },
-            Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(30.dp),
             trailingIcon = { Voice { ui.query = it } },
             placeholder = { Text("Поиск по названию") }
         )

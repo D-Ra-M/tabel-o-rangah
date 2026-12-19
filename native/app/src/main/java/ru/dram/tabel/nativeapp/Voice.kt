@@ -1,18 +1,14 @@
 package ru.dram.tabel.nativeapp
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -34,14 +30,12 @@ private class Listener(val finish: (String?) -> Unit) : RecognitionListener {
         finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
 }
 
-private fun Context.voiceError() {
-    Toast.makeText(this, "Голосовой поиск недоступен. Введите название вручную.", Toast.LENGTH_LONG).show()
-}
-
 @Composable
 internal fun Voice(result: (String) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val context = LocalContext.current
+    val notify = LocalNotice.current
+    fun voiceError() = notify("Голосовой поиск недоступен. Введите название вручную.")
     var voice by remember { mutableStateOf<SpeechRecognizer?>(null) }
     DisposableEffect(context) { onDispose { voice?.destroy() } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -52,7 +46,7 @@ internal fun Voice(result: (String) -> Unit) {
                     Listener {
                         voice?.destroy()
                         voice = null
-                        if (it == null) context.voiceError() else result(it)
+                        if (it == null) voiceError() else result(it)
                     }
                 )
                 voice?.startListening(
@@ -63,20 +57,20 @@ internal fun Voice(result: (String) -> Unit) {
             }.onFailure {
                 voice?.destroy()
                 voice = null
-                context.voiceError()
+                voiceError()
             }
         } else {
-            context.voiceError()
+            voiceError()
         }
     }
-    TextButton(onClick = {
+    androidx.compose.material3.IconButton(onClick = {
         if (voice != null) {
             voice?.destroy()
             voice = null
         } else if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             permission.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            context.voiceError()
+            voiceError()
         }
-    }) { Text(if (voice == null) "Голос" else "Стоп") }
+    }) { Glyph(if (voice == null) R.drawable.ic_mic else R.drawable.ic_close, if (voice == null) "Голос" else "Стоп") }
 }

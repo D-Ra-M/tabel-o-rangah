@@ -1,8 +1,5 @@
 package ru.dram.tabel.nativeapp.security
-
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -10,9 +7,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -20,13 +15,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.fragment.app.FragmentActivity
 import ru.dram.tabel.nativeapp.Action
+import ru.dram.tabel.nativeapp.FormField
 import ru.dram.tabel.nativeapp.Heading
+import ru.dram.tabel.nativeapp.InlineAction
 import ru.dram.tabel.nativeapp.Panel
+import ru.dram.tabel.nativeapp.R
 import ru.dram.tabel.nativeapp.Screen
 
 @Composable
@@ -97,27 +92,31 @@ private fun PasswordForm(model: AccessModel, activity: FragmentActivity) {
 private fun MoreActions(model: AccessModel, activity: FragmentActivity) {
     val alias = model.lock.alias
     if (alias != null && model.page == Page.Unlock && remember { activity.hasBiometry() }) {
-        TextButton(onClick = { activity.authenticate(alias, model.biometricResult()) }, enabled = !model.busy) {
+        InlineAction(
+            icon = R.drawable.ic_unlock,
+            onClick = { activity.authenticate(alias, model.biometricResult()) },
+            enabled = !model.busy
+        ) {
             Text("Войти по биометрии")
         }
     }
     if (model.page == Page.Unlock || model.page == Page.Remove) {
-        TextButton(onClick = model::recover, enabled = !model.busy) { Text("Забыли пароль?") }
+        InlineAction(
+            icon = R.drawable.ic_restore,
+            onClick = model::recover,
+            enabled = !model.busy
+        ) { Text("Забыли пароль?") }
     }
     Action(model::home, Icons.Default.Close, secondary = true, enabled = !model.busy) { Text("Отмена") }
 }
 
 @Composable
 internal fun SecretField(title: String, value: String, change: (String) -> Unit) {
-    OutlinedTextField(
+    FormField(
         value = value,
         onValueChange = { if (it.length <= MAX_LENGTH) change(it) },
-        label = { Text(title) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(title) },
+        password = true,
     )
 }
 

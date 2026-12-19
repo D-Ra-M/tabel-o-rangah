@@ -4,22 +4,24 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +52,7 @@ private enum class Mode(val label: String) {
     Load("Загрузить"), Share("Поделиться"), Save("Сохранить архив"), Restore("Перенести из архива")
 }
 
-private class Work(val context: Context, val scope: CoroutineScope) {
+private class Work(val context: Context, val scope: CoroutineScope, val toast: (String) -> Unit) {
     val db = TabelDatabase.get(context)
     var busy by mutableStateOf(false)
     fun <T> run(error: String, task: suspend () -> T, done: (T) -> Unit) {
@@ -66,15 +70,14 @@ private class Work(val context: Context, val scope: CoroutineScope) {
             }
         }
     }
-
-    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }
 
 @Composable
 private fun work(): Work {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    return remember(context) { Work(context, scope) }
+    val notify = LocalNotice.current
+    return remember(context, notify) { Work(context, scope, notify) }
 }
 
 @Composable
@@ -145,8 +148,11 @@ private fun Selection(job: Work, model: CatalogModel, groups: List<Group>, close
         text = {
             Column {
                 Row {
-                    TextButton({ picked = names.indices.toSet() }) { Text("Все") }
-                    TextButton(close, enabled = !job.busy) { Text("Отмена") }
+                    InlineAction(
+                        icon = R.drawable.ic_check,
+                        onClick = { picked = names.indices.toSet() }
+                    ) { Text("Все") }
+                    InlineAction(close, icon = R.drawable.ic_close, enabled = !job.busy) { Text("Отмена") }
                 }
                 if (share) CheckLine("С фотографиями", photos) { photos = it }
                 LazyColumn {
@@ -164,9 +170,15 @@ private fun Selection(job: Work, model: CatalogModel, groups: List<Group>, close
 
 @Composable
 private fun CheckLine(label: String, value: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(value, change)
-        TextButton({ change(!value) }) { Text(label) }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(MaterialTheme.shapes.medium)
+            .toggleable(value, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = change)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(value, null)
+        Text(label, Modifier.padding(12.dp), color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -201,21 +213,20 @@ private fun ArchiveDialog(job: Work, model: CatalogModel, mode: Mode, close: () 
                 if (!save) Text("Для переноса нужен пустой каталог с пустой корзиной.")
                 CheckLine("С паролем", secure) { secure = it }
                 if (secure) {
-                    OutlinedTextField(
+                    FormField(
                         password,
                         { password = it.take(PASSWORD_LIMIT) },
-                        singleLine = true,
-                        label = { Text("Пароль от 10 символов") },
-                        visualTransformation = PasswordVisualTransformation()
+                        placeholder = { Text("Пароль от 10 символов") },
+                        password = true
                     )
                 } else {
                     Text("Открытый архив. Любой, у кого есть файл, сможет прочитать все данные.")
                 }
             }
         },
-        dismissButton = { TextButton(close, enabled = !job.busy) { Text("Отмена") } },
+        dismissButton = { FormButton(close, enabled = !job.busy, icon = R.drawable.ic_close) { Text("Отмена") } },
         confirmButton = {
-            TextButton(
+            FormButton(
                 { if (save) create.launch("Табель.tabel") else open.launch(arrayOf("*/*")) },
                 enabled = !job.busy && (validSecret(secure, password))
             ) { Text(if (save) "Сохранить" else "Выбрать архив") }
@@ -255,11 +266,11 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit) {
                     if (versions.isEmpty()) item { Text(if (job.busy) "Загрузка…" else "История пуста") }
                     items(versions.size) { i ->
                         val stamp = versions[i]
-                        TextButton({
+                        MenuLine(R.drawable.ic_calendar, format.format(stamp.time) + " · № " + stamp.id) {
                             job.run("Версия недоступна", {
                                 job.db.withTransaction { job.db.versions().read(stamp.id, sheet.id) }
                             }) { rows = it }
-                        }) { Text(format.format(stamp.time) + " · № " + stamp.id) }
+                        }
                     }
                 }
             } else {
@@ -267,11 +278,11 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit) {
             }
         },
         dismissButton = {
-            TextButton({
+            FormButton({
                 if (rows == null) close()
                 rows = null
                 offset = 0
-            }, enabled = !job.busy) {
+            }, enabled = !job.busy, icon = R.drawable.ic_back) {
                 Text("Назад")
             }
         },
@@ -295,8 +306,16 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit) {
 private fun VersionPage(rows: List<SavedRow>, offset: Int, move: (Int) -> Unit) {
     Column {
         Row {
-            TextButton({ move(offset - PAGE_SIZE) }, enabled = offset > 0) { Text("Ранее") }
-            TextButton({ move(offset + PAGE_SIZE) }, enabled = offset + PAGE_SIZE < rows.size) { Text("Далее") }
+            InlineAction(
+                icon = R.drawable.ic_back,
+                onClick = { move(offset - PAGE_SIZE) },
+                enabled = offset > 0
+            ) { Text("Ранее") }
+            InlineAction(
+                icon = R.drawable.ic_calendar,
+                onClick = { move(offset + PAGE_SIZE) },
+                enabled = offset + PAGE_SIZE < rows.size
+            ) { Text("Далее") }
         }
         LazyColumn {
             item { Text("Имя · 5 / 4 / 3 / 2 / 1 / О / Н") }

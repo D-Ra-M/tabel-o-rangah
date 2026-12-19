@@ -22,16 +22,12 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -107,12 +103,12 @@ internal fun CatalogDialog(model: CatalogModel, ui: Browser, prefs: Preferences)
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    FormButton(icon = R.drawable.ic_trash, onClick = {
                         model.change(ui.selected, if (erase) Operation.Erase else Operation.Trash)
                         ui.clear()
-                    }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    }) { Text("Удалить") }
                 },
-                dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
+                dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
             )
         }
         null -> Unit
@@ -179,12 +175,30 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
     SheetPanel(
         onDismissRequest = close,
         title = { Text(if (view) "Вид" else "Сортировка") },
-        confirmButton = { TextButton(onClick = close) { Text("Готово") } },
+        confirmButton = { FormButton(onClick = close) { Text("Готово") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large).padding(4.dp)
+                ) {
                     listOf("Таблицы", "Папки").forEachIndexed { index, label ->
-                        FilterChip(prefs.value(key) == index, { model.setting(key, index) }, { Text(label) })
+                        val colors = MaterialTheme.colorScheme
+                        val active = prefs.value(key) == index
+                        Surface(
+                            onClick = { model.setting(key, index) },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.large,
+                            color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent
+                        ) {
+                            Text(
+                                label,
+                                Modifier.padding(vertical = 14.dp),
+                                color = if (active) colors.primary else colors.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
                 if (view) {
@@ -215,8 +229,19 @@ private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(12.dp))
-            Text(label, Modifier.weight(1f))
-            if (selected) Icon(Icons.Default.Check, "Выбрано")
+            val icon = when {
+                selected -> R.drawable.ic_check
+                label == "Список" -> R.drawable.ic_list
+                label == "Сетка" -> R.drawable.ic_grid
+                else -> R.drawable.ic_sort
+            }
+            Icon(painterResource(icon), if (selected) "Выбрано" else null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                label,
+                Modifier.weight(1f).padding(10.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
@@ -235,18 +260,18 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(name, { if (it.length <= NAME_LIMIT) name = it }, singleLine = true)
+                FormField(name, { if (it.length <= NAME_LIMIT) name = it })
                 if (ui.folder) Palette(color) { color = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && !model.busy, onClick = {
+            FormButton(enabled = name.isNotBlank() && !model.busy, onClick = {
                 model.saveName(name.trim(), ui.folder, item?.id, color)
                 ui.query = null
                 ui.clear()
             }) { Text("Сохранить") }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
+        dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
     )
 }
 
@@ -264,7 +289,7 @@ private fun Palette(selected: Int, choose: (Int) -> Unit) {
                     if (more) expanded = true else choose(index)
                 }) {
                     if (more) {
-                        Icon(Icons.Default.MoreVert, "Все цвета")
+                        Glyph(R.drawable.ic_more, "Все цвета")
                     } else {
                         Icon(
                             Icons.Default.Check,
@@ -333,13 +358,15 @@ private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, m
         title = { Text("Куда переместить") },
         text = {
             Column {
-                TextButton(onClick = { create = !create }) { Text(if (create) "В существующую" else "Создать папку") }
+                MenuLine(
+                    if (create) R.drawable.ic_back else R.drawable.ic_add,
+                    if (create) "В существующую" else "Создать папку"
+                ) { create = !create }
                 if (create) {
-                    OutlinedTextField(
+                    FormField(
                         name,
                         { if (it.length <= NAME_LIMIT) name = it },
-                        label = { Text("Название новой папки") },
-                        singleLine = true
+                        placeholder = { Text("Название новой папки") },
                     )
                     Text("Выберите родительскую папку")
                 }
@@ -348,7 +375,7 @@ private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, m
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("Отмена") } }
+        confirmButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
     )
 }
 

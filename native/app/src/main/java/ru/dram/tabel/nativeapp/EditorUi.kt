@@ -19,17 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -162,8 +157,8 @@ private fun EditorStatus(session: EditorSession) {
     if (session.failed) {
         Text("Изменения не сохранены. Проверьте файл и свободное место.", color = MaterialTheme.colorScheme.error)
         Row {
-            TextButton(onClick = session.repeatSave) { Text("Повторить") }
-            if (session.canDismiss) TextButton(onClick = session::dismissError) { Text("Отмена") }
+            InlineAction(session.repeatSave, icon = R.drawable.ic_restore) { Text("Повторить") }
+            if (session.canDismiss) InlineAction(session::dismissError, icon = R.drawable.ic_close) { Text("Отмена") }
         }
     } else {
         Text(
@@ -188,7 +183,9 @@ private fun EditorActions(session: EditorSession, ui: EditorUi) {
             ) {
                 Box(contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_more, "Действия таблицы") }
             }
-            DropdownMenu(menu, { menu = false }) {
+            DropdownMenu(menu, {
+                menu = false
+            }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surface) {
                 DropdownMenuItem(
                     leadingIcon = { Glyph(R.drawable.ic_expand) },
                     text = { Text(if (ui.full) "Обычный режим" else "На весь экран") },
@@ -208,7 +205,11 @@ private fun EditorActions(session: EditorSession, ui: EditorUi) {
                 )
                 DropdownMenuItem(
                     leadingIcon = { Glyph(R.drawable.ic_clear) },
-                    text = { Text("Очистить таблицу", color = MaterialTheme.colorScheme.error) },
+                    colors = androidx.compose.material3.MenuDefaults.itemColors(
+                        textColor = MaterialTheme.colorScheme.error,
+                        leadingIconColor = MaterialTheme.colorScheme.error
+                    ),
+                    text = { Text("Очистить таблицу") },
                     enabled = enabled && session.rows.isNotEmpty(),
                     onClick = {
                         menu = false
@@ -229,9 +230,9 @@ private fun RowSelection(ui: EditorUi, session: EditorSession) {
             onClick = { ui.delete(ui.selection) },
             enabled = ui.selection.isNotEmpty() && !session.busy && !session.failed
         ) {
-            Icon(Icons.Default.Delete, "Удалить выбранные")
+            Glyph(R.drawable.ic_trash, "Удалить выбранные")
         }
-        IconButton(onClick = ui::cancelSelection) { Icon(Icons.Default.Close, "Отмена") }
+        IconButton(onClick = ui::cancelSelection) { Glyph(R.drawable.ic_close, "Отмена") }
     }
 }
 
@@ -243,10 +244,10 @@ private fun NameParticipant(session: EditorSession, ui: EditorUi) {
         onDismissRequest = close,
         title = { Text("Имя участника") },
         text = {
-            OutlinedTextField(name, { if (it.length <= PERSON_LIMIT) name = it }, singleLine = true)
+            FormField(name, { if (it.length <= PERSON_LIMIT) name = it })
         },
         confirmButton = {
-            TextButton(
+            FormButton(
                 enabled = name.isNotBlank() && !session.busy && !session.failed,
                 onClick = {
                     session.name(ui.target, name)
@@ -255,7 +256,7 @@ private fun NameParticipant(session: EditorSession, ui: EditorUi) {
                 }
             ) { Text("Сохранить") }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
+        dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
     )
 }
 
@@ -267,13 +268,13 @@ private fun ConfirmRemoval(session: EditorSession, ui: EditorUi) {
         title = { Text(if (ui.removing.size == session.rows.size) "Очистить таблицу?" else "Удалить строки?") },
         text = { Text("Выбрано ${ui.removing.size}. Строки и их фотографии будут удалены безвозвратно.") },
         confirmButton = {
-            TextButton(enabled = !session.busy && !session.failed, onClick = {
+            FormButton(icon = R.drawable.ic_trash, enabled = !session.busy && !session.failed, onClick = {
                 session.remove(ui.removing)
                 ui.cancelSelection()
                 close()
-            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Удалить") }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Отмена") } }
+        dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
     )
 }
 
@@ -290,11 +291,9 @@ private fun EditorHeading(ui: EditorUi, session: EditorSession, back: () -> Unit
     }
     EditorStatus(session)
     ui.query?.let {
-        OutlinedTextField(
+        FormField(
             it,
             { ui.query = it },
-            Modifier.fillMaxWidth(),
-            singleLine = true,
             placeholder = { Text("Имя участника") }
         )
     }

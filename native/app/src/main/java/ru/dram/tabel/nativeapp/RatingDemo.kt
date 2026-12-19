@@ -6,13 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +41,7 @@ fun RatingDemo(model: RatingModel, close: () -> Unit) {
     Screen {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.demo), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = close) {
-                Icon(Icons.Default.Close, null)
+            InlineAction(close, icon = R.drawable.ic_close) {
                 Text(stringResource(R.string.close))
             }
         }
@@ -55,7 +50,7 @@ fun RatingDemo(model: RatingModel, close: () -> Unit) {
         Board(rank(listOf(player) + others), names)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.summary, player.count, player.score), Modifier.weight(1f))
-            TextButton(onClick = model::reset, enabled = counts.any { it > 0 }) {
+            InlineAction(icon = R.drawable.ic_clear, onClick = model::reset, enabled = counts.any { it > 0 }) {
                 Text(stringResource(R.string.reset))
             }
         }
@@ -77,7 +72,10 @@ private fun SaveIndicator(model: RatingModel) {
         SaveStatus.Failed -> R.string.save_error
     }
     if (model.status == SaveStatus.Failed) {
-        TextButton(onClick = model::retry) { Text(stringResource(status), color = MaterialTheme.colorScheme.error) }
+        InlineAction(
+            model::retry,
+            icon = R.drawable.ic_restore
+        ) { Text(stringResource(status), color = MaterialTheme.colorScheme.error) }
     } else {
         Text(
             stringResource(status),
