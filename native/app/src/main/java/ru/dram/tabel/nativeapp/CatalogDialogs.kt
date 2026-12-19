@@ -186,6 +186,7 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
                         val colors = MaterialTheme.colorScheme
                         val active = prefs.value(key) == index
                         Surface(
+                            selected = active,
                             onClick = { model.setting(key, index) },
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.large,
