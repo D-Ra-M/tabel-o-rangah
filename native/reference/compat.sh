@@ -14,25 +14,30 @@ grep -Fq 'OK (6 tests)' evidence/tests.txt
 adb shell settings put system font_scale 1.4
 adb shell settings put system accelerometer_rotation 0
 for rotation in 0 1; do
-    adb shell settings put system user_rotation "$rotation"
     adb shell am start -W -n "$pkg/ru.dram.tabel.nativeapp.MainActivity"
+    adb shell settings put system user_rotation "$rotation"
+    if (( $(cat evidence/api.txt | tr -d '\r') >= 31 )); then
+        adb shell wm user-rotation lock "$rotation"
+    fi
     for attempt in {1..10}; do
         adb shell uiautomator dump /sdcard/beta.xml || continue
         adb exec-out cat /sdcard/beta.xml > "evidence/home-$rotation.xml"
         if grep -q 'Главная' "evidence/home-$rotation.xml" && grep -q 'Создать папку' "evidence/home-$rotation.xml"; then
-            adb exec-out screencap -p > "evidence/home-$rotation.png"
-            break
+            adb exec-out screencap -p > evidence/frame.png
+            if python3 - "$rotation" <<'PYTHON'
+import struct
+import sys
+with open('evidence/frame.png', 'rb') as frame:
+    w, h = struct.unpack('>II', frame.read(24)[16:])
+sys.exit(0 if (w < h if sys.argv[1] == "0" else w > h) else 1)
+PYTHON
+            then
+                mv evidence/frame.png "evidence/home-$rotation.png"
+                break
+            fi
         fi
         sleep 1
     done
     test -s "evidence/home-$rotation.png"
     adb shell input keyevent HOME
 done
-python3 - <<'PY'
-from pathlib import Path
-import struct
-for rotation in [0, 1]:
-    data = Path(f'evidence/home-{rotation}.png').read_bytes()
-    w, h = struct.unpack('>II', data[16:24])
-    assert (w < h) if rotation == 0 else (w > h), (rotation, w, h)
-PY
