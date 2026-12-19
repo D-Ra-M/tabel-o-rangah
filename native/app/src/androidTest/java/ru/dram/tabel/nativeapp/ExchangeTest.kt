@@ -21,11 +21,19 @@ import java.util.zip.ZipOutputStream
 class ExchangeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private fun database() = Room.inMemoryDatabaseBuilder(context, TabelDatabase::class.java).build()
+    private suspend fun withStore(block: suspend (TabelDatabase) -> Unit) {
+        val db = database()
+        try {
+            block(db)
+        } finally {
+            db.close()
+        }
+    }
     private val group = Group("Группа", listOf(SavedRow("А", Counts(five = 2, absent = 1), null)))
 
     @Test
     fun transferAndRollback() = runBlocking {
-        database().use { db ->
+        withStore { db ->
             val parent = db.withTransaction { db.library().add(Folder("Корень")) }
             val groups = listOf(group, group.copy(title = ""))
             assertTrue(runCatching { Importer(context, db).load(groups, parent) }.isFailure)
@@ -33,7 +41,7 @@ class ExchangeTest {
             Importer(context, db).load(listOf(group), parent)
             for (password in listOf("", "1234567890")) {
                 val data = Transfer(context, db).export(password)
-                database().use { target ->
+                withStore { target ->
                     val transfer = Transfer(context, target)
                     assertTrue(runCatching { transfer.restore(data.copyOf(data.size - 1), password) }.isFailure)
                     assertTrue(runCatching { transfer.restore(data, "wrong secret") }.isFailure)
@@ -49,7 +57,7 @@ class ExchangeTest {
 
     @Test
     fun shareBothAndRecover() = runBlocking {
-        database().use { db ->
+        withStore { db ->
             Importer(context, db).load(listOf(group, group), null)
             val tables = db.versions().sheets()
             val intent = context.sendTables(db, tables, false)
