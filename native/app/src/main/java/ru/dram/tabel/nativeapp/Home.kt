@@ -25,9 +25,10 @@ import androidx.compose.ui.unit.dp
 import ru.dram.tabel.nativeapp.security.AccessModel
 
 @Composable
-internal fun Home(state: ThemeState, choose: (Appearance) -> Unit, access: AccessModel) {
+internal fun Home(state: ThemeState, choose: (Appearance) -> Unit, access: AccessModel, close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Screen {
+        androidx.compose.material3.TextButton(onClick = close) { Text("На главную") }
         Text(
             stringResource(R.string.title),
             Modifier.padding(top = 12.dp),

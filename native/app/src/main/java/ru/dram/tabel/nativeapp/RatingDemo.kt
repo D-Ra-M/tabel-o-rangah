@@ -110,7 +110,7 @@ private fun Board(standings: List<Standing>, names: List<String>) {
 }
 
 @Composable
-private fun MarkButtons(counts: List<Int>, add: (Mark) -> Unit) {
+internal fun MarkButtons(counts: List<Int>, add: (Mark) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val groups = if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) keys.flatten().chunked(2) else keys
     for (group in groups) {

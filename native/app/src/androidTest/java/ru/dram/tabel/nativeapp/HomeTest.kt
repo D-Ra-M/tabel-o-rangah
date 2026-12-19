@@ -2,18 +2,28 @@ package ru.dram.tabel.nativeapp
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class HomeTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun openMenu() {
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodes(hasContentDescription("Пример и тема")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Пример и тема").performClick()
+    }
 
     @Test
     fun chooseThemesAndRecreateActivity() {

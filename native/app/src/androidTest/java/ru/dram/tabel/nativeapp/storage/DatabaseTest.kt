@@ -141,4 +141,42 @@ class DatabaseTest {
             db.verifyIntegrity()
         }
     }
+
+    @Test
+    fun previewOrdersByPointsAndKeepsTiesStable() = runBlocking {
+        withDatabase { db ->
+            val library = Library(db)
+            val sheet = library.createSheet("Test")
+            val scores = listOf(Counts(late = 1), Counts(five = 1), Counts(four = 2), Counts(three = 2))
+            scores.forEachIndexed { index, counts ->
+                library.addParticipant(sheet, "Row $index", index.toLong(), counts)
+            }
+            val catalog = db.catalogRows()
+            assertEquals(4, catalog.size(sheet))
+            assertEquals(listOf("Row 2", "Row 1", "Row 3"), catalog.leaders(sheet).map { it.name })
+        }
+    }
+
+    @Test
+    fun moveRestoreAndPurgeMixedSelection() = runBlocking {
+        withDatabase { db ->
+            val library = Library(db)
+            val folder = library.createFolder("Parent")
+            val child = library.createFolder("Child")
+            val sheet = library.createSheet("Table")
+            val items = Selection(setOf(child), setOf(sheet))
+            library.move(items, folder)
+            library.trash(items)
+            assertEquals(sheet, db.catalogRows().bin().single().id)
+            library.restore(items)
+            assertEquals(folder, db.library().sheet(sheet)?.folderId)
+            assertEquals(folder, db.library().folder(child)?.parentId)
+            library.trash(items)
+            db.catalogRows().eraseFolders(listOf(child, folder))
+            db.catalogRows().eraseSheets(listOf(sheet))
+            assertNull(db.library().sheet(sheet))
+            assertNull(db.library().folder(child))
+            assertEquals(folder, db.library().folder(folder)?.id)
+        }
+    }
 }

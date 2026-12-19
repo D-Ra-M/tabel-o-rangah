@@ -1,0 +1,76 @@
+package ru.dram.tabel.nativeapp
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.catch
+import ru.dram.tabel.nativeapp.storage.Folder
+import java.io.IOException
+
+internal const val SQL_BATCH = 500
+internal enum class Operation { Move, Trash, Restore, Erase }
+
+internal fun totals(tree: List<Folder>, parents: List<Long>): Map<Long, String> {
+    val children = tree.groupBy { it.parentId }
+    val counts = parents.groupingBy { it }.eachCount().toMutableMap()
+    val sub = mutableMapOf<Long, Int>()
+    val work = children[null].orEmpty().toMutableList()
+    var i = 0
+    while (i < work.size) work.addAll(children[work[i++].id].orEmpty())
+    for (node in work.asReversed()) {
+        val parent = node.parentId ?: continue
+        sub[parent] = sub.getOrDefault(parent, 0) + 1 + sub.getOrDefault(node.id, 0)
+        counts[parent] = counts.getOrDefault(parent, 0) + counts.getOrDefault(node.id, 0)
+    }
+    return work.associate { it.id to "Папок ${sub[it.id] ?: 0} · Таблиц ${counts[it.id] ?: 0}" }
+}
+
+internal enum class Order(val label: String) {
+    Updated("По изменению"), Created("По созданию"), Name("По названию"), Manual("Вручную")
+}
+
+internal data class Item(
+    val id: Long,
+    val name: String,
+    val folder: Folder? = null,
+    val card: CardData? = null,
+)
+
+internal data class Layout(val grid: Boolean, val order: Order, val reverse: Boolean) {
+    fun arrange(items: List<Item>): List<Item> {
+        val sorted = when (order) {
+            Order.Name -> items.sortedBy { it.name.lowercase() }
+            Order.Updated -> items.sortedByDescending { it.card?.sheet?.updatedAt }
+            Order.Created -> items.sortedByDescending { it.card?.sheet?.createdAt ?: it.id }
+            Order.Manual -> items
+        }
+        return if (reverse && order != Order.Manual) sorted.asReversed() else sorted
+    }
+}
+
+private val Context.catalog by preferencesDataStore("catalog")
+
+internal class Display(context: Context) {
+    private val store = context.catalog
+    val values = store.data.catch {
+        if (it !is IOException) throw it
+        emit(emptyPreferences())
+    }
+
+    suspend fun set(key: String, value: Int) {
+        store.edit { it[intPreferencesKey(key)] = value }
+    }
+}
+
+internal fun androidx.datastore.preferences.core.Preferences.value(key: String) = this[intPreferencesKey(key)] ?: 0
+
+internal fun androidx.datastore.preferences.core.Preferences.layout(folder: Boolean): Layout {
+    val order = Order.entries[value("sort$folder")]
+    return Layout(
+        value("grid$folder") == 1,
+        if (folder && order == Order.Updated) Order.Created else order,
+        value("reverse$folder") == 1,
+    )
+}

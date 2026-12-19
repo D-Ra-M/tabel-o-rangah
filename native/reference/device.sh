@@ -17,7 +17,7 @@ for mode in no yes; do
     adb shell am start -W -n ru.dram.tabel.nativeapp.dev/ru.dram.tabel.nativeapp.MainActivity
     for attempt in {1..15}; do
         adb shell uiautomator dump /sdcard/alpha.xml
-        if adb exec-out cat /sdcard/alpha.xml | grep "Открыть рейтинг" >/dev/null; then
+        if adb exec-out cat /sdcard/alpha.xml | grep "Главная" >/dev/null; then
             adb exec-out screencap -p > "app/build/reports/screens/night-$mode.png"
             break
         fi

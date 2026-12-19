@@ -17,6 +17,7 @@ import androidx.room.withTransaction
 )
 abstract class TabelDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
+    abstract fun catalogRows(): EntryDao
     abstract fun rows(): RowDao
     abstract fun journal(): JournalDao
     abstract fun locks(): LockDao

@@ -39,7 +39,42 @@ interface LibraryDao {
 }
 
 @Dao
+interface EntryDao {
+    @Query("SELECT * FROM folders ORDER BY position, id")
+    fun tree(): List<Folder>
+
+    @Query("SELECT * FROM sheets WHERE deletedAt IS NOT NULL AND demoKey IS NULL")
+    fun bin(): List<Sheet>
+
+    @Query("SELECT folderId FROM sheets WHERE deletedAt IS NULL AND folderId IS NOT NULL AND demoKey IS NULL")
+    fun parents(): List<Long>
+
+    @Query("SELECT COUNT(*) FROM participants WHERE sheetId=:sheet")
+    fun size(sheet: Long): Int
+
+    @Query("DELETE FROM folders WHERE id IN (:ids) AND deletedAt IS NOT NULL")
+    fun eraseFolders(ids: List<Long>)
+
+    @Query("DELETE FROM sheets WHERE id IN (:ids) AND deletedAt IS NOT NULL")
+    fun eraseSheets(ids: List<Long>)
+
+    @Query(
+        "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
+            "WHERE p.sheetId=:sheet ORDER BY (10*five+8*four+5*three-two-2*one-late-2*absent) DESC, " +
+            "p.position, p.id LIMIT 3"
+    )
+    fun leaders(sheet: Long): List<Entry>
+
+    @Query(
+        "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
+            "WHERE p.sheetId=:sheet ORDER BY p.position, p.id LIMIT :limit"
+    )
+    fun entries(sheet: Long, limit: Int): List<Entry>
+}
+
+@Dao
 interface RowDao {
+
     @Query("SELECT * FROM sheets WHERE demoKey='rating'")
     fun example(): Sheet?
 

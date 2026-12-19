@@ -1,8 +1,10 @@
 package ru.dram.tabel.nativeapp.security
 
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -29,6 +31,10 @@ class LockScreenTest {
 
     @Test
     fun cancelAndUnlockWithPassword() {
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodes(hasContentDescription("Пример и тема")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Пример и тема").performClick()
         click("Открыть рейтинг")
         click("Закрыть")
         click("Защитить папку")

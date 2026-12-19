@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    private val catalog: CatalogModel by viewModels()
     private val rating: RatingModel by viewModels()
     private val settings: Settings by viewModels()
 
@@ -55,7 +57,14 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 when (access.page) {
-                    Page.Home -> Home(state, settings::choose, access)
+                    Page.Home -> when {
+                        access.busy -> Screen { Text("Загрузка…") }
+                        catalog.options -> {
+                            BackHandler { catalog.options = false }
+                            Home(state, settings::choose, access) { catalog.options = false }
+                        }
+                        else -> Catalog(catalog)
+                    }
                     Page.Table -> RatingDemo(rating, access::home)
                     else -> {
                         BackHandler(enabled = access.page != Page.Error) { access.home() }

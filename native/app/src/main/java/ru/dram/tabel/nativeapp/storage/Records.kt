@@ -121,3 +121,5 @@ data class Change(
     val savedAt: Long,
     @Embedded val counts: Counts,
 )
+
+data class Entry(val name: String, @Embedded val grades: Grades)
