@@ -32,9 +32,10 @@ class LockScreenTest {
     @Test
     fun cancelAndUnlockWithPassword() {
         compose.waitUntil(timeoutMillis = 20_000) {
-            compose.onAllNodes(hasContentDescription("Пример и тема")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("Действия")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Пример и тема").performClick()
+        compose.onNodeWithContentDescription("Действия").performClick()
+        click("Пример и тема")
         click("Открыть рейтинг")
         click("Закрыть")
         click("Защитить папку")

@@ -18,6 +18,9 @@ def wait_for(**attributes):
         for node in tree.iter('node'):
             if all(node.get(k) == v for k, v in attributes.items()):
                 return node
+    Path("app/build/reports/screens/failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    Path("app/build/reports/failure.xml").write_bytes(adb("exec-out", "cat", "/sdcard/alpha.xml"))
+    Path("app/build/reports/crash.txt").write_bytes(adb("logcat", "-b", "crash", "-d"))
     raise AssertionError(attributes)
 
 
