@@ -54,7 +54,7 @@ internal val palette = listOf(
     0xFF67928F, 0xFFAA93EE, 0xFFCDAC7A, 0xFF3BBAA4, 0xFF8A97CD
 ).map { Color(it) }
 
-internal enum class Popup { View, Sort, Actions, Name, Move, Trash, Erase }
+internal enum class Popup { View, Sort, Actions, Versions, Name, Move, Trash, Erase }
 
 internal class Browser {
     var selected by mutableStateOf(emptySet<Long>())
@@ -88,6 +88,7 @@ internal fun CatalogDialog(model: CatalogModel, ui: Browser, prefs: Preferences)
         Popup.View, Popup.Sort -> DisplayDialog(ui.popup == Popup.View, prefs, model, close)
         Popup.Name -> NameDialog(ui, model, close)
         Popup.Actions -> Actions(model, ui)
+        Popup.Versions -> Versions(model, checkNotNull(ui.target?.card).sheet, ui::clear)
         Popup.Move -> Destination(page.tree, ui.selected, close) { id, name ->
             model.change(ui.selected, Operation.Move, id, name)
             ui.clear()
@@ -139,6 +140,13 @@ private fun Actions(model: CatalogModel, ui: Browser) {
                         secondary = true
                     ) { Text("Восстановить") }
                 } else {
+                    if (item.card != null) {
+                        Action(
+                            { ui.popup = Popup.Versions },
+                            Icons.Default.Refresh,
+                            secondary = true
+                        ) { Text("История") }
+                    }
                     Action({ ui.name(item.folder != null, item) }, Icons.Default.Edit, secondary = true) {
                         Text("Переименовать")
                     }

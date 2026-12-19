@@ -56,7 +56,11 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
         try {
             val sqlite = staging.openHelper.writableDatabase
             sqlite.execSQL("ATTACH DATABASE ? AS legacy KEY ''", arrayOf(original.path))
-            check(sqlite.query("PRAGMA legacy.user_version").use { it.moveToFirst() && it.getInt(0) == 2 })
+            check(
+                sqlite.query(
+                    "PRAGMA legacy.user_version"
+                ).use { it.moveToFirst() && it.getInt(0) in 2..SNAPSHOT_SCHEMA }
+            )
             copyTables(sqlite)
             sqlite.execSQL("DETACH DATABASE legacy")
             verify(sqlite)
@@ -70,7 +74,10 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
         db.beginTransaction()
         try {
             db.execSQL("PRAGMA defer_foreign_keys=ON")
-            for (table in TABLES) {
+            val current = db.query(
+                "PRAGMA legacy.user_version"
+            ).use { it.moveToFirst() && it.getInt(0) == SNAPSHOT_SCHEMA }
+            for (table in if (current) TABLES + "Snapshot" else TABLES) {
                 db.execSQL("INSERT INTO main.$table SELECT * FROM legacy.$table")
                 db.query("SELECT * FROM legacy.$table EXCEPT SELECT * FROM main.$table LIMIT 1").use {
                     check(!it.moveToFirst())
@@ -88,6 +95,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
     }
 
     private companion object {
+        const val SNAPSHOT_SCHEMA = 3
         val TABLES =
             listOf("folders", "sheets", "participants", "grades", "photos", "folder_locks", "drafts", "history")
     }

@@ -50,7 +50,7 @@ internal data class Layout(val grid: Boolean, val order: Order, val reverse: Boo
     }
 }
 
-private val Context.catalog by preferencesDataStore("catalog")
+internal val Context.catalog by preferencesDataStore("catalog")
 
 internal class Display(context: Context) {
     private val store = context.catalog

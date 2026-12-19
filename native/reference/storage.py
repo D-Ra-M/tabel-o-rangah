@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SCHEMA = Path(__file__).resolve().parents[1] / "app/schemas/ru.dram.tabel.nativeapp.storage.TabelDatabase/2.json"
+SCHEMA = Path(__file__).resolve().parents[1] / "app/schemas/ru.dram.tabel.nativeapp.storage.TabelDatabase/3.json"
 
 
 def connect(path):

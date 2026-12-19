@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-private val Context.settings by preferencesDataStore("appearance")
-private val themeKey = stringPreferencesKey("theme")
+internal val Context.settings by preferencesDataStore("appearance")
+internal val themeKey = stringPreferencesKey("theme")
 
 data class ThemeState(val appearance: Appearance = Appearance.System, val failed: Boolean = false)
 

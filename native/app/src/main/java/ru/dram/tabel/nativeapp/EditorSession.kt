@@ -25,7 +25,7 @@ import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.Photo
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
-import java.util.UUID
+import ru.dram.tabel.nativeapp.storage.capture
 
 internal const val PERSON_LIMIT = 200
 private const val DIGITS = 4
@@ -171,6 +171,7 @@ internal class EditorSession(
         require(name.length in 1..PERSON_LIMIT)
         if (row == null) {
             val id = db.withTransaction {
+                db.capture(sheet.id)
                 Library(db).addParticipant(sheet.id, name, dao.next(sheet.id))
             }
             val created = EditorRow(Entry(name, Grades(id, Counts())), null)
@@ -179,6 +180,7 @@ internal class EditorSession(
             added = id
         } else {
             db.withTransaction {
+                db.capture(sheet.id)
                 check(dao.rename(sheet.id, row.id, name) == 1)
                 db.rows().touch(sheet.id, System.currentTimeMillis())
             }
@@ -190,6 +192,7 @@ internal class EditorSession(
     fun remove(ids: Set<Long>) = execute {
         val removed = original.filter { it.id in ids }
         db.withTransaction {
+            db.capture(sheet.id)
             ids.chunked(SQL_BATCH).forEach { check(dao.remove(sheet.id, it) == it.size) }
             db.rows().touch(sheet.id, System.currentTimeMillis())
         }
@@ -198,7 +201,6 @@ internal class EditorSession(
         original = original.filterNot { it.id in ids }
         rows = rows.filterNot { it.id in ids }
         refresh()
-        withContext(Dispatchers.IO) { removed.forEach { it.photo?.let { key -> files.remove(UUID.fromString(key)) } } }
     }
 
     fun photo(row: EditorRow, uri: Uri?) = execute {
@@ -208,6 +210,7 @@ internal class EditorSession(
             var committed = false
             try {
                 db.withTransaction {
+                    db.capture(sheet.id)
                     dao.clearPhoto(row.id)
                     if (file != null) db.rows().add(Photo(row.id, file.toString()))
                     db.rows().touch(sheet.id, System.currentTimeMillis())
@@ -218,7 +221,6 @@ internal class EditorSession(
             } finally {
                 withContext(Dispatchers.IO) {
                     if (!committed && file != null) files.remove(file)
-                    if (committed && old != null) files.remove(UUID.fromString(old))
                 }
             }
         }

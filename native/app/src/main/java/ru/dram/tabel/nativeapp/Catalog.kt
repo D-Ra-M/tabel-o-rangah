@@ -130,7 +130,7 @@ internal fun Catalog(model: CatalogModel) {
 }
 
 @Composable
-private fun Toolbar(page: Directory, ui: Browser) {
+private fun Toolbar(page: Directory, ui: Browser, model: CatalogModel) {
     if (page.sheet != null) return
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -148,6 +148,7 @@ private fun Toolbar(page: Directory, ui: Browser) {
             }
             TextButton(onClick = { ui.popup = Popup.Sort }) { Text("Сортировка") }
             TextButton(onClick = { ui.popup = Popup.View }) { Text("Вид") }
+            Exchange(model)
         }
     }
 }
@@ -334,13 +335,14 @@ private fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: ()
             Icon(Icons.Default.Search, "Поиск")
         }
     }
-    Toolbar(page, ui)
+    Toolbar(page, ui, model)
     ui.query?.let {
         OutlinedTextField(
             it,
             { ui.query = it },
             Modifier.fillMaxWidth(),
             singleLine = true,
+            trailingIcon = { Voice { ui.query = it } },
             placeholder = { Text("Поиск по названию") }
         )
     }

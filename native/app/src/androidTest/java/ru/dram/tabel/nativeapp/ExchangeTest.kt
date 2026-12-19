@@ -1,0 +1,86 @@
+package ru.dram.tabel.nativeapp
+
+import android.content.Intent
+import androidx.room.Room
+import androidx.room.withTransaction
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.Folder
+import ru.dram.tabel.nativeapp.storage.SavedRow
+import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import ru.dram.tabel.nativeapp.storage.capture
+import ru.dram.tabel.nativeapp.storage.decode
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ExchangeTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun database() = Room.inMemoryDatabaseBuilder(context, TabelDatabase::class.java).build()
+    private val group = Group("Группа", listOf(SavedRow("А", Counts(five = 2, absent = 1), null)))
+
+    @Test
+    fun transferAndRollback() = runBlocking {
+        database().use { db ->
+            val parent = db.withTransaction { db.library().add(Folder("Корень")) }
+            val groups = listOf(group, group.copy(title = ""))
+            assertTrue(runCatching { Importer(context, db).load(groups, parent) }.isFailure)
+            assertTrue(db.versions().sheets().isEmpty())
+            Importer(context, db).load(listOf(group), parent)
+            for (password in listOf("", "1234567890")) {
+                val data = Transfer(context, db).export(password)
+                database().use { target ->
+                    val transfer = Transfer(context, target)
+                    assertTrue(runCatching { transfer.restore(data.copyOf(data.size - 1), password) }.isFailure)
+                    assertTrue(runCatching { transfer.restore(data, "wrong secret") }.isFailure)
+                    assertTrue(transfer.restore(data, password))
+                    assertTrue(runCatching { transfer.restore(data, password) }.isFailure)
+                    val id = target.library().folders(null).single().id
+                    val sheet = target.library().sheets(id).single()
+                    assertEquals(group.people.single().counts, target.catalogRows().entries(sheet.id, -1).single().grades.counts)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shareBothAndRecover() = runBlocking {
+        database().use { db ->
+            Importer(context, db).load(listOf(group, group), null)
+            val tables = db.versions().sheets()
+            val intent = context.sendTables(db, tables, false)
+            assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
+            val clip = checkNotNull(intent.clipData)
+            assertEquals(2, clip.itemCount)
+            repeat(2) { assertEquals(group.people, context.groups(clip.getItemAt(it).uri).single().people) }
+            val id = tables.first().id
+            db.withTransaction { db.capture(id) }
+            val stamp = db.versions().list(id).single()
+            assertEquals(group.people, db.versions().read(stamp.id, id).decode())
+        }
+    }
+
+    @Test
+    fun excelAndInvalidJson() {
+        val buffer = ByteArrayOutputStream()
+        ZipOutputStream(buffer).use { zip ->
+            fun part(path: String, xml: String) {
+                zip.putNextEntry(ZipEntry("xl/" + path))
+                zip.write(xml.toByteArray())
+                zip.closeEntry()
+            }
+            part("workbook.xml", """<workbook><sheet id="s" name="Лист"/></workbook>""")
+            part("_rels/workbook.xml.rels", """<Relationships><Relationship Id="s" Target="a.xml"/></Relationships>""")
+            val header = """<c r="A1"><v>Имя</v></c><c r="B1"><v>5</v></c>"""
+            val person = """<c r="A2"><v>А</v></c><c r="B2"><v>2</v></c>"""
+            part("a.xml", "<worksheet>" + header + person + "</worksheet>")
+        }
+        assertEquals(2, workbook(buffer.toByteArray()).single().people.single().counts.five)
+        val invalid = """{"rows":[{"name":"А","grades":{"5":-1}}]}"""
+        assertTrue(runCatching { parseDocument(invalid.toByteArray()).group("Тест") }.isFailure)
+    }
+}
