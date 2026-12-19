@@ -100,7 +100,9 @@ try:
         nodes = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/chooser.xml'))
         found = next((node for node in nodes.iter('node') if "PortraitTest" in (node.get("text", "") + node.get("content-desc", ""))), None)
         if found is not None:
-            tap(found)
+            # On small screens the preview button overlaps the centre of the tile.
+            x, y, right, bottom = map(int, re.findall(r"\d+", found.get("bounds")))
+            adb("shell", "input", "tap", str((x + right) // 2), str(bottom - 8))
             break
         if attempt == 1:
             adb('shell', 'input', 'swipe', '0', '300', '300', '300', '300')
