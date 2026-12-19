@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 internal class EditorUi {
@@ -118,7 +120,9 @@ internal fun EditorScreen(session: EditorSession, close: () -> Unit) {
 private fun Participants(session: EditorSession, ui: EditorUi, modifier: Modifier) {
     val state = rememberLazyListState(session.scroll.index, session.scroll.offset)
     DisposableEffect(session) {
+        session.thumbnails.attach()
         onDispose {
+            session.thumbnails.detach()
             session.scroll.index = state.firstVisibleItemIndex
             session.scroll.offset = state.firstVisibleItemScrollOffset
         }
@@ -133,13 +137,22 @@ private fun Participants(session: EditorSession, ui: EditorUi, modifier: Modifie
         if (index >= 0) state.scrollToItem(index)
         session.added = null
     }
-    LazyColumn(modifier.fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        modifier.fillMaxWidth().testTag("participants"),
+        state = state,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         if (visible.isEmpty()) {
             item {
                 Panel { Heading(if (query.isEmpty()) "Добавьте первую строку" else "Ничего не найдено") }
             }
         }
-        items(visible, key = { it.id }) { row -> EditorCard(row, session, ui) }
+        items(visible, key = { it.id }) { row ->
+            val shown by remember(state, row.id) {
+                derivedStateOf { state.layoutInfo.visibleItemsInfo.any { it.key == row.id } }
+            }
+            EditorCard(row, session, ui, shown)
+        }
     }
 }
 

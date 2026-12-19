@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.dram.tabel.nativeapp.ranking.Standing
 import ru.dram.tabel.nativeapp.ranking.calculate
@@ -55,6 +56,7 @@ internal class EditorSession(
     val sheet: Sheet,
     private val scope: CoroutineScope,
 ) {
+    val thumbnails = Thumbnails(context)
     private val dao = db.editor()
     private val files = PrivateFiles(context)
     private val grades = GradeStore(db)
@@ -191,6 +193,7 @@ internal class EditorSession(
             ids.chunked(SQL_BATCH).forEach { check(dao.remove(sheet.id, it) == it.size) }
             db.rows().touch(sheet.id, System.currentTimeMillis())
         }
+        removed.forEach { it.photo?.let(thumbnails::discard) }
         pending.removeAll(removed.toSet())
         original = original.filterNot { it.id in ids }
         rows = rows.filterNot { it.id in ids }
@@ -199,21 +202,24 @@ internal class EditorSession(
     }
 
     fun photo(row: EditorRow, uri: Uri?) = execute {
-        val old = row.photo
-        val file = withContext(Dispatchers.IO) { uri?.let { files.put(portrait(context, it)) } }
-        var committed = false
-        try {
-            db.withTransaction {
-                dao.clearPhoto(row.id)
-                if (file != null) db.rows().add(Photo(row.id, file.toString()))
-                db.rows().touch(sheet.id, System.currentTimeMillis())
-            }
-            committed = true
-            row.photo = file?.toString()
-        } finally {
-            withContext(Dispatchers.IO) {
-                if (!committed && file != null) files.remove(file)
-                if (committed && old != null) files.remove(UUID.fromString(old))
+        photoPublication.withLock {
+            val old = row.photo
+            val file = withContext(Dispatchers.IO) { uri?.let { files.put(portrait(context, it)) } }
+            var committed = false
+            try {
+                db.withTransaction {
+                    dao.clearPhoto(row.id)
+                    if (file != null) db.rows().add(Photo(row.id, file.toString()))
+                    db.rows().touch(sheet.id, System.currentTimeMillis())
+                }
+                committed = true
+                old?.let(thumbnails::discard)
+                row.photo = file?.toString()
+            } finally {
+                withContext(Dispatchers.IO) {
+                    if (!committed && file != null) files.remove(file)
+                    if (committed && old != null) files.remove(UUID.fromString(old))
+                }
             }
         }
     }

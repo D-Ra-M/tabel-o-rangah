@@ -32,8 +32,9 @@ internal class PrivateFiles(context: Context, private val temporary: Boolean = f
         }
     }
 
-    fun read(id: UUID): ByteArray {
+    fun read(id: UUID, maxBytes: Int = Int.MAX_VALUE): ByteArray {
         val file = File(directory, id.toString())
+        check(file.length() <= maxBytes)
         check(!expired(file, System.currentTimeMillis()))
         return keys.unseal(file.readBytes(), "$purpose:$id")
     }

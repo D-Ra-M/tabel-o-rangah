@@ -1,4 +1,4 @@
-# Табель о рангах · Android 1.0 Alpha 7
+# Табель о рангах · Android 1.0 Alpha 8
 
 [План разработки Android 1.0](native/ROADMAP.md) · [Исходное сообщение](native/ROADMAP-original.txt)
 

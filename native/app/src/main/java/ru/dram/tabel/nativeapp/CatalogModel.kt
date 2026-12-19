@@ -61,6 +61,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     init {
         runTask {
             library.cleanup()
+            collectPhotos(application, db)
             directory = db.withTransaction { read(null) }
         }
     }
@@ -112,6 +113,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             }
             read(directory.folder?.id, directory.bin)
         }
+        if (command == Operation.Erase) collectPhotos(getApplication(), db)
     }
 
     fun reorder(ids: List<Long>) = runTask {

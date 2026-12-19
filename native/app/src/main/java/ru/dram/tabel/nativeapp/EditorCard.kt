@@ -1,6 +1,5 @@
 package ru.dram.tabel.nativeapp
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -44,7 +43,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -53,10 +51,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import ru.dram.tabel.nativeapp.security.PrivateFiles
-import java.util.UUID
 
 private val labels = listOf("5", "4", "3", "2", "1", "О", "Н")
 private val medals = listOf("", "🥇", "🥈", "🥉")
@@ -66,11 +60,11 @@ private const val COMPACT_COLUMNS = 4
 private const val GRADES = 5
 
 @Composable
-internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi) {
+internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi, shown: Boolean) {
     val colors = MaterialTheme.colorScheme
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Portrait(row, session)
+            Portrait(row, session, shown)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 Text(row.name, Modifier.clickable { ui.rename(row) }, style = MaterialTheme.typography.titleMedium)
                 val place = row.standing
@@ -156,23 +150,16 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
 }
 
 @Composable
-private fun Portrait(row: EditorRow, session: EditorSession) {
-    val context = LocalContext.current
+private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean) {
+    val edge = with(LocalDensity.current) { 72.dp.roundToPx() }
     var menu by remember { mutableStateOf(false) }
     val select = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) session.photo(row, uri)
     }
     val file = row.photo
-    var image by remember(file) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(file) {
-        if (file != null) {
-            image = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = PrivateFiles(context).read(UUID.fromString(file))
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }.getOrNull()
-            }
-        }
+    var image by remember(file, shown) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(file, shown, edge) {
+        if (shown && file != null) image = session.thumbnails.load(file, edge)?.asImageBitmap()
     }
     Box {
         Surface(

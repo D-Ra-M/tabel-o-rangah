@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Табель · Альфа</string>
     <string name="title">Табель о рангах</string>
-    <string name="version">1.0 · Альфа 7</string>
+    <string name="version">1.0 · Альфа 8</string>
     <string name="empty">Учебная таблица</string>
     <string name="try_rating">Открыть рейтинг</string>
     <string name="demo">Пример рейтинга</string>

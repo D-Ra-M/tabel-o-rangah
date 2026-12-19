@@ -28,7 +28,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-alpha07"
+            versionNameSuffix = "-alpha08"
         }
     }
     sourceSets["androidTest"].assets.srcDir("schemas")

@@ -3,6 +3,10 @@
 set -euo pipefail
 adb install -r downloads/Tabel-3.7.apk
 cd native
+mkdir -p app/build/reports
+adb logcat -s TabelBench:I > app/build/reports/photo-memory.txt &
+logger=$!
+trap 'kill "$logger" 2>/dev/null || true' EXIT
 ./gradlew connectedDebugAndroidTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for id in ru.dram.tabel ru.dram.tabel.nativeapp.dev; do

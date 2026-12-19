@@ -149,6 +149,9 @@ interface LockDao {
 
 @Dao
 interface EditorDao {
+    @Query("SELECT fileKey FROM photos")
+    fun referencedFiles(): List<String>
+
     @Query("UPDATE participants SET name=:name WHERE id=:id AND sheetId=:sheet")
     fun rename(sheet: Long, id: Long, name: String): Int
 
