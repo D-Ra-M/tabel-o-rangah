@@ -9,6 +9,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -36,8 +37,18 @@ interface VersionDao {
     @Insert
     fun add(snapshot: Snapshot)
 
-    @Query("SELECT * FROM Snapshot WHERE id=:id AND sheet=:sheet")
-    fun read(id: Long, sheet: Long): Snapshot
+    @Query("SELECT substr(payload,:start,262144) FROM Snapshot WHERE id=:id AND sheet=:sheet")
+    fun chunk(id: Long, sheet: Long, start: Int): ByteArray?
+
+    @Transaction
+    fun read(id: Long, sheet: Long): List<SavedRow> {
+        val buffer = ByteArrayOutputStream()
+        do {
+            val part = checkNotNull(chunk(id, sheet, buffer.size() + 1))
+            buffer.write(part)
+        } while (part.size == 262144)
+        return decode(buffer.toByteArray())
+    }
 
     @Query("SELECT id,time FROM Snapshot WHERE sheet=:sheet ORDER BY id DESC")
     fun list(sheet: Long): List<Stamp>
@@ -77,13 +88,12 @@ internal fun TabelDatabase.capture(id: Long) {
         }
     }
     val keys = photos.values.joinToString(",")
-    if (buffer.size() + keys.length < 950000) {
-        versions().add(Snapshot(id, System.currentTimeMillis(), buffer.toByteArray(), keys))
-        prune()
-    }
+    check(buffer.size() + keys.length <= 32 * 1024 * 1024)
+    versions().add(Snapshot(id, System.currentTimeMillis(), buffer.toByteArray(), keys))
+    prune()
 }
 
-internal fun Snapshot.decode() = DataInputStream(GZIPInputStream(payload.inputStream())).use {
+private fun decode(payload: ByteArray) = DataInputStream(GZIPInputStream(payload.inputStream())).use {
     List(it.readInt()) { _ ->
         val name = it.readUTF()
         val numbers =

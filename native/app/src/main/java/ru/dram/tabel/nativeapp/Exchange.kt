@@ -46,7 +46,6 @@ import ru.dram.tabel.nativeapp.storage.SavedRow
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.Stamp
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
-import ru.dram.tabel.nativeapp.storage.decode
 import ru.dram.tabel.nativeapp.storage.prune
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -192,24 +191,16 @@ private fun ArchiveDialog(job: Work, model: CatalogModel, mode: Mode, close: () 
     val save = mode == Mode.Save
     var secure by remember { mutableStateOf(true) }
     var password by remember { mutableStateOf("") }
-    val transfer = Transfer(job.context, job.db)
+    val transfer = Transfer(job.context, job.db, model.gate.grants)
     val secret = if (secure) password else ""
     val contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     val create = rememberLauncherForActivityResult(contract) { uri ->
-        if (uri != null) {
-            job.run("Не удалось записать архив. Лимит 6 МиБ.", {
-                val data = transfer.export(secret)
-                checkNotNull(job.context.contentResolver.openOutputStream(uri, "wt")).use { it.write(data) }
-            }) {
-                job.toast("Архив сохранён")
-                close()
-            }
-        }
+        if (uri != null) job.saveArchive(uri, transfer, secure, password, close)
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             job.run("Проверьте пароль, архив и отсутствие таблиц и папок, включая корзину.", {
-                transfer.restore(job.context.bytes(uri), secret)
+                checkNotNull(job.context.contentResolver.openInputStream(uri)).use { transfer.restore(it, secret) }
             }) {
                 model.open(null)
                 job.toast(if (it) "Данные перенесены" else "Данные перенесены, настройки сохранены частично")
@@ -222,7 +213,7 @@ private fun ArchiveDialog(job: Work, model: CatalogModel, mode: Mode, close: () 
         title = { Text(mode.label) },
         text = {
             Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
-                Text("Таблицы, папки, фотографии, корзина и настройки. Без истории и учебного примера. До 6 МиБ.")
+                Text("Таблицы, папки, фотографии, корзина и настройки. Без истории и учебного примера.")
                 if (!save) Text("Для переноса нужен пустой каталог с пустой корзиной.")
                 CheckLine("С паролем", secure) { secure = it }
                 if (secure) {
@@ -282,7 +273,7 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit) {
                         val stamp = versions[i]
                         TextButton({
                             job.run("Версия недоступна", {
-                                job.db.withTransaction { job.db.versions().read(stamp.id, sheet.id).decode() }
+                                job.db.withTransaction { job.db.versions().read(stamp.id, sheet.id) }
                             }) { rows = it }
                         }) { Text(format.format(stamp.time) + " · № " + stamp.id) }
                     }
@@ -330,5 +321,17 @@ private fun VersionPage(rows: List<SavedRow>, offset: Int, move: (Int) -> Unit) 
                 Text(row.name + " · " + row.counts.values().joinToString(" / "))
             }
         }
+    }
+}
+
+private fun Work.saveArchive(uri: Uri, transfer: Transfer, secure: Boolean, password: String, close: () -> Unit) {
+    run("Откройте все защищённые папки и проверьте свободное место.", {
+        require(validSecret(secure, password))
+        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+            transfer.export(it, if (secure) password else "")
+        }
+    }) {
+        toast("Архив сохранён")
+        close()
     }
 }

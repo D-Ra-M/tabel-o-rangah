@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  beta:
+  candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -25,18 +25,26 @@ jobs:
       - name: Build and verify
         working-directory: native
         run: |
-          ./gradlew assembleDebug testDebugUnitTest lintDebug detekt assembleDebugAndroidTest
+          ./gradlew assembleDebug assembleRc testDebugUnitTest lintDebug detekt assembleDebugAndroidTest
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
           python3 reference/check.py app/build/outputs/apk/debug/app-debug.apk
+          python3 reference/check.py app/build/outputs/apk/rc/app-rc.apk
+          apksigner verify app/build/outputs/apk/rc/app-rc.apk
+          if aapt dump badging app/build/outputs/apk/rc/app-rc.apk | grep "application-debuggable"; then exit 1; fi
           python3 reference/storage.py
           git diff --exit-code -- app/schemas
           node reference/golden.cjs | diff - reference/golden.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Tabel-1.0-beta01
+          name: Tabel-1.0-rc01-tests
           path: |
             native/app/build/outputs/apk/debug/app-debug.apk
             native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tabel-1.0-rc01
+          path: native/app/build/outputs/apk/rc/app-rc.apk
           if-no-files-found: error
       - name: Enable KVM
         run: |
@@ -58,7 +66,7 @@ jobs:
             native/app/build/outputs/androidTest-results/
 
   compatibility:
-    needs: beta
+    needs: candidate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -75,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Tabel-1.0-beta01
+          name: Tabel-1.0-rc01-tests
           path: apks
       - name: Enable KVM and collect APKs
         run: |

@@ -28,6 +28,7 @@ internal data class Directory(
     val totals: Map<Long, String> = emptyMap(),
     val bin: Boolean = false,
     val editor: EditorSession? = null,
+    val locks: List<Folder> = emptyList(),
 ) {
     val title get() = if (bin) "Корзина" else sheet?.name ?: folder?.name ?: "Главная"
 }
@@ -38,6 +39,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     private val library = Library(db)
     private val dao = db.library()
     private val index = db.catalogRows()
+    val gate = FolderGate(this)
     val display = Display(application)
     private val scroll = mutableMapOf<Long, EditorScroll>()
 
@@ -88,20 +90,52 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     private fun read(parent: Long?, bin: Boolean = false): Directory {
         val demo = db.rows().example()?.folderId
         val all = index.tree().filter { it.id != demo }
-        val tree = all.filter { it.deletedAt == null }
-        val folders = if (bin) all.filter { it.deletedAt != null } else tree.filter { it.parentId == parent }
-        val sheets = if (bin) index.bin() else dao.sheets(parent).filter { it.demoKey == null }
+        val locked = db.locks().ids().toSet()
+        val closed = locked - gate.grants
+        val hidden = hiddenFolders(all, closed)
+        require(parent !in closed && parent !in hidden)
+        val visible = all.filter { it.id !in hidden }
+        val tree = visible.filter { it.deletedAt == null }
+        val folders = if (bin) visible.filter { it.deletedAt != null } else tree.filter { it.parentId == parent }
+        val sheets = if (bin) {
+            index.bin().filter { it.folderId !in hidden && it.folderId !in closed }
+        } else {
+            dao.sheets(parent).filter { it.demoKey == null }
+        }
         val cards = sheets.map { CardData(it, index.leaders(it.id), index.size(it.id)) }
-        return Directory(parent?.let { dao.folder(it) }, null, folders, cards, tree, totals(tree, index.parents()), bin)
+        return Directory(
+            parent?.let { dao.folder(it) },
+            null,
+            folders,
+            cards,
+            tree,
+            totals(tree, index.parents()),
+            bin,
+            locks = all.filter { it.id in locked }
+        )
     }
 
     fun open(parent: Long?, bin: Boolean = false) = runTask {
-        directory = db.withTransaction { read(parent, bin) }
+        val locked = directory.locks.find { it.id == parent && it.id !in gate.grants }
+        if (locked != null) {
+            gate.request = Challenge(locked, GateAction.Open)
+        } else {
+            directory = db.withTransaction { read(parent, bin) }
+        }
+    }
+
+    fun reset() {
+        directory = Directory()
+        options = false
+        open(null)
     }
 
     fun change(ids: Set<Long>, command: Operation, target: Long? = null, name: String? = null) = runTask {
         val selection = Selection(ids.filter { it > 0 }.toSet(), ids.filter { it < 0 }.map { -it }.toSet())
         directory = db.withTransaction {
+            val closed = directory.locks.map { it.id }.toSet() - gate.grants
+            val blocked = hiddenFolders(index.tree(), closed) + closed
+            require(target !in blocked && ids.none { it in blocked })
             when (command) {
                 Operation.Move -> library.move(selection, name?.let { library.createFolder(it, target) } ?: target)
                 Operation.Trash -> library.trash(selection)
@@ -133,7 +167,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         val editor = EditorSession(getApplication(), db, sheet, viewModelScope)
         editor.scroll = scroll.getOrPut(sheet.id) { EditorScroll() }
         editor.load()
-        directory = Directory(directory.folder, sheet, editor = editor)
+        directory = Directory(directory.folder, sheet, editor = editor, locks = directory.locks)
     }
 
     fun saveName(name: String, folder: Boolean, id: Long?, color: Int) = runTask {

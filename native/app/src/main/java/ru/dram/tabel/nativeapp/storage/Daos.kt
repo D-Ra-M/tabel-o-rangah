@@ -134,6 +134,9 @@ interface JournalDao {
 
 @Dao
 interface LockDao {
+    @Query("SELECT folderId FROM folder_locks")
+    fun ids(): List<Long>
+
     @Query("SELECT * FROM folder_locks WHERE folderId=:id")
     fun read(id: Long): FolderLock?
 

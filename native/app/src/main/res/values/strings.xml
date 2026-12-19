@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Табель · Бета</string>
+    <string name="app_name">Табель · RC</string>
     <string name="title">Табель о рангах</string>
-    <string name="version">1.0 · Бета 1</string>
+    <string name="version">1.0 · RC 1</string>
     <string name="empty">Учебная таблица</string>
     <string name="try_rating">Открыть рейтинг</string>
     <string name="demo">Пример рейтинга</string>

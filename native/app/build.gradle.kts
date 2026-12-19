@@ -26,9 +26,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        create("rc") {
+            initWith(getByName("release"))
+            applicationIdSuffix = metadata.getProperty("debugSuffix")
+            versionNameSuffix = "-rc01"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
         debug {
             applicationIdSuffix = metadata.getProperty("debugSuffix")
-            versionNameSuffix = "-beta01"
+            versionNameSuffix = "-rc01-debug"
         }
     }
     sourceSets["androidTest"].assets.srcDir("schemas")

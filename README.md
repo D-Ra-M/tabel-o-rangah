@@ -1,4 +1,4 @@
-# Табель о рангах · Android 1.0 Beta 1
+# Табель о рангах · Android 1.0 RC 1
 
 [План разработки Android 1.0](native/ROADMAP.md) · [Исходное сообщение](native/ROADMAP-original.txt)
 

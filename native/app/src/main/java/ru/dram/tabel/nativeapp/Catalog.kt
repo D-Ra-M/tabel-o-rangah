@@ -289,7 +289,7 @@ private fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout, h
                 if (selected) {
                     Icon(Icons.Default.Check, "Выбрано")
                 } else if (folder != null) {
-                    Icon(painterResource(R.drawable.folder), null, tint = palette[folder.color])
+                    FolderSymbol(page, folder)
                 }
                 Text(item.name, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium)
                 if (ui.selected.isEmpty()) {

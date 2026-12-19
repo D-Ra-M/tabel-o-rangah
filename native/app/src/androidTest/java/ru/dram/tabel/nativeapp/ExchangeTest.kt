@@ -13,7 +13,6 @@ import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.SavedRow
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
 import ru.dram.tabel.nativeapp.storage.capture
-import ru.dram.tabel.nativeapp.storage.decode
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -40,13 +39,15 @@ class ExchangeTest {
             assertTrue(db.versions().sheets().isEmpty())
             Importer(context, db).load(listOf(group), parent)
             for (password in listOf("", "1234567890")) {
-                val data = Transfer(context, db).export(password)
+                val archive = ByteArrayOutputStream()
+                Transfer(context, db).export(archive, password)
+                val data = archive.toByteArray()
                 withStore { target ->
                     val transfer = Transfer(context, target)
-                    assertTrue(runCatching { transfer.restore(data.copyOf(data.size - 1), password) }.isFailure)
-                    assertTrue(runCatching { transfer.restore(data, "wrong secret") }.isFailure)
-                    assertTrue(transfer.restore(data, password))
-                    assertTrue(runCatching { transfer.restore(data, password) }.isFailure)
+                    assertTrue(runCatching { transfer.restore(data.copyOf(data.size - 1).inputStream(), password) }.isFailure)
+                    assertTrue(runCatching { transfer.restore(data.inputStream(), "wrong secret") }.isFailure)
+                    assertTrue(transfer.restore(data.inputStream(), password))
+                    assertTrue(runCatching { transfer.restore(data.inputStream(), password) }.isFailure)
                     val id = target.library().folders(null).single().id
                     val sheet = target.library().sheets(id).single()
                     assertEquals(group.people.single().counts, target.catalogRows().entries(sheet.id, -1).single().grades.counts)
@@ -68,7 +69,7 @@ class ExchangeTest {
             val id = tables.first().id
             db.withTransaction { db.capture(id) }
             val stamp = db.versions().list(id).single()
-            assertEquals(group.people, db.versions().read(stamp.id, id).decode())
+            assertEquals(group.people, db.versions().read(stamp.id, id))
         }
     }
 

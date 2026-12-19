@@ -207,22 +207,15 @@ internal class EditorSession(
         photoPublication.withLock {
             val old = row.photo
             val file = withContext(Dispatchers.IO) { uri?.let { files.put(portrait(context, it)) } }
-            var committed = false
-            try {
-                db.withTransaction {
-                    db.capture(sheet.id)
-                    dao.clearPhoto(row.id)
-                    if (file != null) db.rows().add(Photo(row.id, file.toString()))
-                    db.rows().touch(sheet.id, System.currentTimeMillis())
-                }
-                committed = true
-                old?.let(thumbnails::discard)
-                row.photo = file?.toString()
-            } finally {
-                withContext(Dispatchers.IO) {
-                    if (!committed && file != null) files.remove(file)
-                }
+            // On cancellation Room may already have committed. Collect unreferenced files at startup.
+            db.withTransaction {
+                db.capture(sheet.id)
+                dao.clearPhoto(row.id)
+                if (file != null) db.rows().add(Photo(row.id, file.toString()))
+                db.rows().touch(sheet.id, System.currentTimeMillis())
             }
+            old?.let(thumbnails::discard)
+            row.photo = file?.toString()
         }
     }
 }

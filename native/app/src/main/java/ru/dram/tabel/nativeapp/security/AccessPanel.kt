@@ -108,7 +108,7 @@ private fun MoreActions(model: AccessModel, activity: FragmentActivity) {
 }
 
 @Composable
-private fun SecretField(title: String, value: String, change: (String) -> Unit) {
+internal fun SecretField(title: String, value: String, change: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = { if (it.length <= MAX_LENGTH) change(it) },
@@ -121,5 +121,5 @@ private fun SecretField(title: String, value: String, change: (String) -> Unit) 
     )
 }
 
-private fun validPassword(password: String, repeat: String, setup: Boolean) =
+internal fun validPassword(password: String, repeat: String, setup: Boolean) =
     password.isNotBlank() && (!setup || (password == repeat && password.length >= MIN_LENGTH))

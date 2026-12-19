@@ -25,10 +25,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         if (!isChangingConfigurations) access.onBackground()
+        if (!isChangingConfigurations && catalogHolder.isInitialized()) catalog.gate.background()
         super.onStop()
     }
 
-    private val catalog: CatalogModel by viewModels()
+    private val catalogHolder = viewModels<CatalogModel>()
+    private val catalog by catalogHolder
     private val rating: RatingModel by viewModels()
     private val settings: Settings by viewModels()
 
@@ -48,7 +50,9 @@ class MainActivity : FragmentActivity() {
         }
         TabelTheme(dark) {
             Surface(color = MaterialTheme.colorScheme.background) {
-                val secure = access.page != Page.Home && (access.lock.enabled || access.page != Page.Table)
+                val ready = access.page == Page.Home && !access.busy
+                val protected = ready && catalog.gate.grants.isNotEmpty()
+                val secure = protected || access.protectedScreen
                 LaunchedEffect(secure) {
                     if (secure) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -71,6 +75,7 @@ class MainActivity : FragmentActivity() {
                         AccessPanel(access, this@MainActivity)
                     }
                 }
+                if (ready) catalog.gate.request?.let { FolderPrompt(this@MainActivity, catalog.gate, it) }
             }
         }
     }

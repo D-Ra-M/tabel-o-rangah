@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -130,6 +131,7 @@ private fun Actions(model: CatalogModel, ui: Browser) {
                     ui.toggle(item.id)
                     ui.popup = null
                 }, Icons.Default.Check, secondary = true) { Text("Выбрать") }
+                FolderSecurity(item, model, ui)
                 if (model.directory.bin) {
                     Action(
                         {
@@ -347,4 +349,29 @@ private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, m
         },
         confirmButton = { TextButton(onClick = close) { Text("Отмена") } }
     )
+}
+
+@Composable
+private fun FolderSecurity(item: Item, model: CatalogModel, ui: Browser) {
+    item.folder?.let { folder ->
+        val locked = model.directory.locks.any { it.id == folder.id }
+        if (!model.directory.bin || locked) {
+            Action({
+                ui.clear()
+                val action = if (locked) GateAction.Remove else GateAction.Create
+                model.gate.request = Challenge(folder, action)
+            }, Icons.Default.Lock, secondary = true) {
+                Text(if (locked) "Снять пароль" else "Установить пароль")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FolderSymbol(page: Directory, folder: ru.dram.tabel.nativeapp.storage.Folder) {
+    if (page.locks.any { it.id == folder.id }) {
+        Icon(Icons.Default.Lock, "Защищённая папка", tint = palette[folder.color])
+    } else {
+        Icon(painterResource(R.drawable.folder), null, tint = palette[folder.color])
+    }
 }

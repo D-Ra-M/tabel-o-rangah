@@ -30,6 +30,7 @@ internal class AccessModel(application: Application) : AndroidViewModel(applicat
         private set
     var code by mutableStateOf("")
         private set
+    val protectedScreen get() = page != Page.Home && (lock.enabled || page != Page.Table)
     private var epoch = 0
 
     init {

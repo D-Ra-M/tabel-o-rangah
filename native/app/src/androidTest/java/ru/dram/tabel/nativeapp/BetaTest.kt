@@ -15,7 +15,6 @@ import ru.dram.tabel.nativeapp.storage.Selection
 import ru.dram.tabel.nativeapp.storage.Snapshot
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
 import ru.dram.tabel.nativeapp.storage.capture
-import ru.dram.tabel.nativeapp.storage.decode
 import ru.dram.tabel.nativeapp.storage.prune
 
 class BetaTest {
@@ -38,7 +37,7 @@ class BetaTest {
             db.prune()
         }
         val stamp = db.versions().list(sheet).single()
-        val previous = db.versions().read(stamp.id, sheet).decode()
+        val previous = db.versions().read(stamp.id, sheet)
         assertEquals(people, previous)
         db.withTransaction { db.catalogRows().eraseSheets(listOf(sheet)) }
         assertEquals(stamp, db.versions().list(sheet).single())

@@ -97,6 +97,7 @@ class Library(private val db: TabelDatabase) {
     }
 
     suspend fun cleanup(now: Long = System.currentTimeMillis()) = db.withTransaction {
+        db.prune()
         val cutoff = now - TimeUnit.DAYS.toMillis(TRASH_DAYS)
         dao.purgeSheets(cutoff)
         dao.purgeFolders(cutoff)

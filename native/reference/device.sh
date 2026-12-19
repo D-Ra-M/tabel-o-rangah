@@ -29,4 +29,6 @@ for mode in no yes; do
     done
     test -s "app/build/reports/screens/night-$mode.png"
 done
+adb install -r app/build/outputs/apk/rc/app-rc.apk
+adb shell am start -W -n ru.dram.tabel.nativeapp.dev/ru.dram.tabel.nativeapp.MainActivity
 python3 reference/restart.py

@@ -101,3 +101,14 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
         }
     }
 }
+
+internal fun portableLock(record: JSONObject): String {
+    require(record.getInt("version") == 1)
+    val clean = JSONObject().put("version", 1)
+    for (field in listOf("salt", "hash", "recovery")) {
+        val data = record.getString(field).bytes()
+        require(data.size == if (field == "salt") SALT_BYTES else HASH_BITS / Byte.SIZE_BITS)
+        clean.put(field, data.encoded())
+    }
+    return clean.toString()
+}

@@ -3,6 +3,7 @@
 package ru.dram.tabel.nativeapp
 
 import android.content.Context
+import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.room.withTransaction
@@ -10,9 +11,17 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.dram.tabel.nativeapp.security.PrivateFiles
+import ru.dram.tabel.nativeapp.security.portableLock
+import ru.dram.tabel.nativeapp.security.randomBytes
 import ru.dram.tabel.nativeapp.storage.Folder
+import ru.dram.tabel.nativeapp.storage.FolderLock
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
 
 private val keys = listOf("viewTab", "sortTab") +
     listOf("sort", "grid", "reverse").flatMap { listOf(it + "true", it + "false") }
@@ -21,28 +30,50 @@ private fun JSONObject.number(key: String) = get(key).toString().toLong()
 private fun JSONObject.optional(key: String) = if (has(key)) number(key) else null
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
-internal class Transfer(private val context: Context, private val db: TabelDatabase) {
-    suspend fun export(password: String): ByteArray {
+internal class Transfer(
+    private val context: Context,
+    private val db: TabelDatabase,
+    private val grants: Set<Long> = emptySet()
+) {
+    suspend fun export(stream: OutputStream, password: String) {
+        val out = DataOutputStream(stream)
+        val key = if (password.isEmpty()) null else randomBytes(32)
+        val records = Records(key)
         val prefs = context.catalog.data.first()
         val settings = JSONObject().put("theme", Appearance.read(context.settings.data.first()[themeKey]).name)
         keys.forEach { settings.put(it, prefs.value(it)) }
         val files = PrivateFiles(context)
-        val root = db.withTransaction {
+        db.withTransaction {
             val demo = db.rows().example()?.folderId
             val folders = db.catalogRows().tree().filter { it.id != demo }.map {
-                require(db.locks().read(it.id) == null)
+                val lock = db.locks().read(it.id)
+                require(lock == null || it.id in grants)
                 JSONObject().put("id", it.id).put("name", it.name).put("parent", it.parentId)
+                    .put("lock", lock?.let { entry -> portableLock(JSONObject(entry.keyRef)) })
                     .put("color", it.color).put("position", it.position).put("deleted", it.deletedAt)
             }
-            val budget = Budget()
-            val tables = db.versions().sheets().map {
-                require(demo == null || it.folderId != demo)
-                db.document(it, files, budget).put("parent", it.folderId)
-                    .put("position", it.position).put("deleted", it.deletedAt)
+            val tables = db.versions().sheets()
+            val root = JSONObject().put("folders", JSONArray(folders)).put("settings", settings)
+                .put("count", tables.size).put("key", key?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+            val header = pack(root.toString().toByteArray(), password)
+            out.writeInt(STREAM_VERSION)
+            out.writeInt(header.size)
+            out.write(header)
+            tables.forEach { sheet ->
+                require(demo == null || sheet.folderId != demo)
+                val table = db.document(sheet, null).put("parent", sheet.folderId)
+                    .put("position", sheet.position).put("deleted", sheet.deletedAt)
+                val photos = db.editor().photos(sheet.id).associate { it.participantId to it.fileKey }
+                val ordered = db.catalogRows().entries(sheet.id, -1).map { photos[it.grades.participantId] }
+                val rows = table.getJSONArray("rows")
+                ordered.forEachIndexed { index, file ->
+                    if (file != null) rows.getJSONObject(index).put("portrait", true)
+                }
+                records.write(out, table.toString().toByteArray())
+                ordered.filterNotNull().forEach { records.write(out, files.read(UUID.fromString(it))) }
             }
-            JSONObject().put("folders", JSONArray(folders)).put("tables", JSONArray(tables)).put("settings", settings)
+            out.flush()
         }
-        return pack(root.toString().toByteArray(), password)
     }
 
     private fun folders(data: List<JSONObject>): Map<Long, Long> {
@@ -65,14 +96,35 @@ internal class Transfer(private val context: Context, private val db: TabelDatab
                 item.optional("deleted")
             )
             mapped[id] = db.library().add(folder)
+            if (item.has("lock")) {
+                val record = portableLock(JSONObject(item.getString("lock")))
+                db.locks().add(FolderLock(mapped.getValue(id), record))
+            }
             pending.addAll(children[id].orEmpty())
         }
         require(mapped.size == data.size)
         return mapped
     }
 
-    suspend fun restore(data: ByteArray, password: String): Boolean {
+    suspend fun restore(stream: InputStream, password: String): Boolean {
+        val input = DataInputStream(stream.buffered())
+        input.mark(4)
+        val current = input.readInt() == STREAM_VERSION
+        val data = if (current) {
+            val length = input.readInt()
+            require(length in 37..LIMIT)
+            ByteArray(length).also { input.readFully(it) }
+        } else {
+            input.reset()
+            input.bounded()
+        }
         val root = parseDocument(unpack(data, password))
+        val key = if (current && password.isNotEmpty()) {
+            Base64.decode(root.getString("key"), Base64.NO_WRAP).also { require(it.size == 32) }
+        } else {
+            null
+        }
+        val records = Records(key)
         val settings = root.getJSONObject("settings")
         val theme = Appearance.valueOf(settings.getString("theme"))
         val prefs = keys.associateWith { key ->
@@ -83,7 +135,14 @@ internal class Transfer(private val context: Context, private val db: TabelDatab
             val demo = db.rows().example()?.folderId
             require(db.versions().sheets().isEmpty() && db.catalogRows().tree().all { it.id == demo })
             val mapping = folders(root.getJSONArray("folders").objects())
-            root.getJSONArray("tables").objects().forEach {
+            val count = if (current) root.getInt("count") else root.getJSONArray("tables").length()
+            require(count in 0..100000)
+            repeat(count) { index ->
+                val it = if (current) {
+                    parseDocument(records.read(input))
+                } else {
+                    root.getJSONArray("tables").getJSONObject(index)
+                }
                 val group = it.group("")
                 val sheet = Sheet(
                     group.title,
@@ -93,8 +152,12 @@ internal class Transfer(private val context: Context, private val db: TabelDatab
                     it.number("position"),
                     it.optional("deleted")
                 )
-                insert(group, sheet)
+                val rows = it.getJSONArray("rows")
+                insert(group, sheet) { row ->
+                    if (current && rows.getJSONObject(row).optBoolean("portrait")) records.read(input) else null
+                }
             }
+            require(input.read() == -1)
         }
         return runCatching {
             context.catalog.edit { values -> prefs.forEach { values[intPreferencesKey(it.key)] = it.value } }

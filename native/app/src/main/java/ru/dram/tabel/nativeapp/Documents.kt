@@ -101,6 +101,7 @@ internal class Budget {
 
 internal fun TabelDatabase.document(sheet: Sheet, files: PrivateFiles?, budget: Budget = Budget()): JSONObject {
     require(sheet.demoKey == null && catalogRows().pending(sheet.id).isEmpty())
+    require(catalogRows().size(sheet.id) <= 10000)
     val photos = editor().photos(sheet.id).associate { it.participantId to it.fileKey }
     val rows = JSONArray()
     catalogRows().entries(sheet.id, -1).forEach { entry ->
@@ -128,12 +129,12 @@ internal class Importer(context: Context, private val db: TabelDatabase) {
         // An uncertain commit must never delete a published file. Startup also collects orphans.
     }
 
-    fun insert(group: Group, sheet: Sheet) {
+    fun insert(group: Group, sheet: Sheet, portrait: (Int) -> ByteArray? = { null }) {
         val id = db.library().add(sheet)
         group.people.forEachIndexed { index, person ->
             val row = db.rows().add(Participant(id, person.name, index.toLong()))
             db.rows().add(Grades(row, person.counts))
-            val image = group.images[index]?.let { scalePhoto { it.inputStream() } }
+            val image = (portrait(index) ?: group.images[index])?.let { scalePhoto { it.inputStream() } }
                 ?: person.key?.let { files.read(UUID.fromString(it)) }
             if (image != null) {
                 val key = files.put(image)

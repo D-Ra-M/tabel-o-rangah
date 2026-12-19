@@ -36,7 +36,7 @@ internal fun FragmentActivity.authenticate(alias: String, finish: (Boolean) -> U
         }
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("Открыть учебную папку")
+        .setTitle("Открыть папку")
         .setAllowedAuthenticators(STRONG)
         .setNegativeButtonText("Отмена")
         .build()
