@@ -31,10 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -163,10 +163,10 @@ private fun Portrait(row: EditorRow, session: EditorSession) {
         if (uri != null) session.photo(row, uri)
     }
     val file = row.photo
-    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file) {
-        value = null
+    var image by remember(file) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(file) {
         if (file != null) {
-            value = withContext(Dispatchers.IO) {
+            image = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = PrivateFiles(context).read(UUID.fromString(file))
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
