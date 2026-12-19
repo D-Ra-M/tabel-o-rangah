@@ -215,9 +215,7 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
     val item = ui.target
     var name by remember { mutableStateOf(item?.name.orEmpty()) }
     var color by remember { mutableIntStateOf(item?.folder?.color ?: 0) }
-    val row = model.directory.sheet != null
     val title = when {
-        row -> "Имя участника"
         ui.folder -> "Название папки"
         else -> "Название таблицы"
     }
@@ -232,7 +230,7 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && !model.busy, onClick = {
-                if (row) model.addRow(name.trim()) else model.saveName(name.trim(), ui.folder, item?.id, color)
+                model.saveName(name.trim(), ui.folder, item?.id, color)
                 ui.query = null
                 ui.clear()
             }) { Text("Сохранить") }

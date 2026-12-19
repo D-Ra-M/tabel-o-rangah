@@ -16,6 +16,7 @@ import androidx.room.withTransaction
     exportSchema = true,
 )
 abstract class TabelDatabase : RoomDatabase() {
+    abstract fun editor(): EditorDao
     abstract fun library(): LibraryDao
     abstract fun catalogRows(): EntryDao
     abstract fun rows(): RowDao

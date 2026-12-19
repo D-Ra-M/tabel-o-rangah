@@ -9,11 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.launch
-import ru.dram.tabel.nativeapp.ranking.MAX_COUNT
-import ru.dram.tabel.nativeapp.ranking.Mark
 import ru.dram.tabel.nativeapp.storage.Entry
 import ru.dram.tabel.nativeapp.storage.Folder
-import ru.dram.tabel.nativeapp.storage.GradeStore
 import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.Selection
 import ru.dram.tabel.nativeapp.storage.Sheet
@@ -30,7 +27,7 @@ internal data class Directory(
     val tree: List<Folder> = emptyList(),
     val totals: Map<Long, String> = emptyMap(),
     val bin: Boolean = false,
-    val entries: List<Entry> = emptyList(),
+    val editor: EditorSession? = null,
 ) {
     val title get() = if (bin) "Корзина" else sheet?.name ?: folder?.name ?: "Главная"
 }
@@ -42,6 +39,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     private val dao = db.library()
     private val index = db.catalogRows()
     val display = Display(application)
+    private val scroll = mutableMapOf<Long, EditorScroll>()
 
     fun setting(key: String, value: Int) {
         viewModelScope.launch {
@@ -60,9 +58,6 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         private set
     var options by mutableStateOf(false)
 
-    private val writes = kotlinx.coroutines.sync.Mutex()
-    private var waiting = 0
-
     init {
         runTask {
             library.cleanup()
@@ -70,13 +65,11 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun runTask(queue: Boolean = false, action: suspend () -> Unit) {
-        if (busy && !queue) return
-        waiting++
+    private fun runTask(action: suspend () -> Unit) {
+        if (busy) return
         busy = true
         failed = false
         viewModelScope.launch {
-            writes.lock()
             try {
                 action()
             } catch (_: SQLiteException) {
@@ -86,9 +79,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             } catch (_: IllegalArgumentException) {
                 failed = true
             } finally {
-                waiting--
-                busy = waiting > 0
-                writes.unlock()
+                busy = false
             }
         }
     }
@@ -137,11 +128,10 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     }
 
     fun show(sheet: Sheet) = runTask {
-        val rows = db.withTransaction {
-            index.pending(sheet.id).forEach { GradeStore(db).recover(it) }
-            index.entries(sheet.id, -1)
-        }
-        directory = Directory(directory.folder, sheet, entries = rows)
+        val editor = EditorSession(getApplication(), db, sheet, viewModelScope)
+        editor.scroll = scroll.getOrPut(sheet.id) { EditorScroll() }
+        editor.load()
+        directory = Directory(directory.folder, sheet, editor = editor)
     }
 
     fun saveName(name: String, folder: Boolean, id: Long?, color: Int) = runTask {
@@ -155,26 +145,5 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             }
             read(parent)
         }
-    }
-
-    fun addRow(name: String) = runTask {
-        val sheet = checkNotNull(directory.sheet)
-        directory = db.withTransaction {
-            library.addParticipant(sheet.id, name, directory.entries.size.toLong())
-            directory.copy(entries = db.catalogRows().entries(sheet.id, -1))
-        }
-    }
-
-    fun save(row: Entry, mark: Mark) = runTask(queue = true) {
-        val latest = directory.entries.firstOrNull {
-            it.grades.participantId == row.grades.participantId
-        }?.grades ?: return@runTask
-        if (latest.counts.values()[mark.ordinal] >= MAX_COUNT) return@runTask
-        val saved = GradeStore(db).save(latest, latest.counts.increment(mark))
-        directory = directory.copy(
-            entries = directory.entries.map {
-                if (it.grades.participantId == saved.participantId) it.copy(grades = saved) else it
-            }
-        )
     }
 }

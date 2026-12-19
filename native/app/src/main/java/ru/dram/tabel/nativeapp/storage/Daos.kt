@@ -146,3 +146,21 @@ interface LockDao {
     @Query("DELETE FROM folder_locks WHERE folderId=:id")
     fun remove(id: Long)
 }
+
+@Dao
+interface EditorDao {
+    @Query("UPDATE participants SET name=:name WHERE id=:id AND sheetId=:sheet")
+    fun rename(sheet: Long, id: Long, name: String): Int
+
+    @Query("DELETE FROM participants WHERE sheetId=:sheet AND id IN (:ids)")
+    fun remove(sheet: Long, ids: List<Long>): Int
+
+    @Query("SELECT photos.* FROM photos JOIN participants p ON p.id=participantId WHERE p.sheetId=:sheet")
+    fun photos(sheet: Long): List<Photo>
+
+    @Query("DELETE FROM photos WHERE participantId=:id")
+    fun clearPhoto(id: Long)
+
+    @Query("SELECT COALESCE(MAX(position), -1)+1 FROM participants WHERE sheetId=:sheet")
+    fun next(sheet: Long): Long
+}

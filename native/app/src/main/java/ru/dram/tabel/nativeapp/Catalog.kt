@@ -184,7 +184,6 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
         val second = sheets.arrange(page.cards.map { Item(-it.sheet.id, it.sheet.name, card = it) })
         (first + second).filter { it.name.contains(query, true) }
     }
-    val rows = page.entries.filter { it.name.contains(query, true) }
     val groups = remember(list, sheets) { groupDays(list, sheets.order) }
     val state = rememberLazyGridState()
     LazyVerticalGrid(
@@ -194,7 +193,7 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (list.isEmpty() && rows.isEmpty() && !model.busy) {
+        if (list.isEmpty() && !model.busy) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Empty(page, query)
             }
@@ -216,14 +215,6 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
                             reordered(list, item.id, target)?.let(model::reorder)
                         }
                     }
-                }
-            }
-        }
-        items(rows, key = { it.grades.participantId }, span = { GridItemSpan(maxLineSpan) }) { row ->
-            Panel {
-                Score(row)
-                MarkButtons(row.grades.counts.values()) { mark ->
-                    model.save(row, mark)
                 }
             }
         }
@@ -381,7 +372,7 @@ private fun BottomActions(model: CatalogModel, ui: Browser) {
         SelectionBar(model, ui)
     } else if (!page.bin) {
         Action({ ui.name(false) }, Icons.Default.Add, enabled = !model.busy) {
-            Text(if (page.sheet == null) "Создать" else "Добавить строку")
+            Text("Создать")
         }
     }
 }

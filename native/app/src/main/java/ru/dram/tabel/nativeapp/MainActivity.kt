@@ -63,7 +63,7 @@ class MainActivity : FragmentActivity() {
                             BackHandler { catalog.options = false }
                             Home(state, settings::choose, access) { catalog.options = false }
                         }
-                        else -> Catalog(catalog)
+                        else -> Content()
                     }
                     Page.Table -> RatingDemo(rating, access::home)
                     else -> {
@@ -72,6 +72,17 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun Content() {
+        val page = catalog.directory
+        val editor = page.editor
+        if (editor == null) {
+            Catalog(catalog)
+        } else {
+            EditorScreen(editor) { catalog.open(page.folder?.id) }
         }
     }
 }
