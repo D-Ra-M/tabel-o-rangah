@@ -60,8 +60,10 @@ internal class Thumbnails(context: Context) : ComponentCallbacks2 {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) = clear()
+
     @Deprecated("Legacy Android callback. Use onTrimMemory.")
     override fun onLowMemory() = clear()
+
     override fun onTrimMemory(level: Int) = clear()
 
     suspend fun load(file: String, edge: Int): Bitmap? {
