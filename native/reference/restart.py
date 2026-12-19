@@ -98,7 +98,7 @@ try:
     for attempt in range(8):
         adb('shell', 'uiautomator', 'dump', '/sdcard/chooser.xml')
         nodes = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/chooser.xml'))
-        found = next((node for node in nodes.iter('node') if 'PortraitTest' in node.get('text','')), None)
+        found = next((node for node in nodes.iter('node') if "PortraitTest" in (node.get("text", "") + node.get("content-desc", ""))), None)
         if found is not None:
             tap(found)
             break
@@ -115,6 +115,7 @@ try:
     tap(wait_for(text='Group'))
     tap(wait_for(text='Math'))
     tap(wait_for(**{'content-desc': 'Фото Anna'}))
+    Path("app/build/reports/screens/loaded.png").write_bytes(adb("exec-out", "screencap", "-p"))
     wait_for(text='Заменить фото')
     tap(wait_for(text='Убрать фото'))
     wait_for(text='Сохранено на телефоне')
