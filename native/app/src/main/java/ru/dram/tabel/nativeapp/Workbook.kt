@@ -89,11 +89,12 @@ private fun ByteArray.cells(strings: List<String>, budget: Budget): Map<Int, Cel
 
 private fun Cells.columns(first: Int): List<Int> {
     val labels = listOf("5", "4", "3", "2", "1", "0", "н")
-    return labels.mapIndexed { i, label ->
+    val explicit = labels.map { label ->
         entries.firstOrNull {
             it.key > first && it.value.lowercase().replace("о", "0").replace("n", "н") == label
-        }?.key ?: (first + 2 + i)
+        }?.key
     }
+    return if (explicit.all { it == null }) labels.indices.map { first + 2 + it } else explicit.map { it ?: -1 }
 }
 
 private class Block(val name: String, val column: Int, val scores: List<Int>) {

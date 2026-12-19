@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  alpha:
+  beta:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -33,8 +33,10 @@ jobs:
           node reference/golden.cjs | diff - reference/golden.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Tabel-1.0-alpha09
-          path: native/app/build/outputs/apk/debug/app-debug.apk
+          name: Tabel-1.0-beta01
+          path: |
+            native/app/build/outputs/apk/debug/app-debug.apk
+            native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
       - name: Enable KVM
         run: |
@@ -54,3 +56,42 @@ jobs:
           path: |
             native/app/build/reports/
             native/app/build/outputs/androidTest-results/
+
+  compatibility:
+    needs: beta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 26, arch: x86, ram: 2048}
+          - {api: 29, arch: x86_64, ram: 3072}
+          - {api: 31, arch: x86_64, ram: 4096}
+          - {api: 33, arch: x86_64, ram: 4096}
+          - {api: 34, arch: x86_64, ram: 6144}
+          - {api: 36, arch: x86_64, ram: 6144}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tabel-1.0-beta01
+          path: apks
+      - name: Enable KVM and collect APKs
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          find apks -name '*.apk' -exec cp {} . \;
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.arch }}
+          ram-size: ${{ matrix.ram }}M
+          disable-animations: true
+          script: bash native/reference/compat.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-${{ matrix.api }}
+          path: evidence

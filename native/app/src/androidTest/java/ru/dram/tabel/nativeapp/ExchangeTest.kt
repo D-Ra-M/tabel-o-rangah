@@ -83,11 +83,12 @@ class ExchangeTest {
             }
             part("workbook.xml", """<workbook><sheet id="s" name="Лист"/></workbook>""")
             part("_rels/workbook.xml.rels", """<Relationships><Relationship Id="s" Target="a.xml"/></Relationships>""")
-            val header = """<c r="A1"><v>Имя</v></c><c r="B1"><v>5</v></c>"""
-            val person = """<c r="A2"><v>А</v></c><c r="B2"><v>2</v></c>"""
+            val header = """<c r="A1"><v>Имя</v></c><c r="B1"><v>5</v></c><c r="D1"><v>3</v></c>"""
+            val person = """<c r="A2"><v>А</v></c><c r="B2"><v>2</v></c><c r="D2"><v>8</v></c>"""
             part("a.xml", "<worksheet>" + header + person + "</worksheet>")
         }
-        assertEquals(2, workbook(buffer.toByteArray()).single().people.single().counts.five)
+        val scores = workbook(buffer.toByteArray()).single().people.single().counts
+        assertEquals(Counts(five = 2, three = 8), scores)
         val invalid = """{"rows":[{"name":"А","grades":{"5":-1}}]}"""
         assertTrue(runCatching { parseDocument(invalid.toByteArray()).group("Тест") }.isFailure)
     }
