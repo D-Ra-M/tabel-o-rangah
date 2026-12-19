@@ -27,6 +27,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
+private const val THUMB_BYTES = 100 * 80 * 4
+
 class PhotoScrollTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
@@ -72,6 +74,10 @@ class PhotoScrollTest {
                 compose.waitUntil(10_000) { cache.cached(ids[index].toString()) != null }
                 assertTrue(cache.bytes <= cache.limit)
             }
+            if (cache.limit < ids.size * THUMB_BYTES) {
+                val distant = if (pass % 2 == 0) ids.first() else ids[ids.lastIndex - 1]
+                assertTrue(cache.cached(distant.toString()) == null)
+            }
             val rss = File("/proc/self/status").useLines { lines -> lines.first { it.startsWith("VmRSS:") } }
             Log.i("TabelBench", "pass=$pass cache=${cache.bytes} limit=${cache.limit} pssKiB=${Debug.getPss()} $rss")
         }
@@ -79,7 +85,7 @@ class PhotoScrollTest {
 
     private fun portraits(files: PrivateFiles): List<UUID> {
         val source = Bitmap.createBitmap(400, 320, Bitmap.Config.ARGB_8888)
-        return List(120) {
+        return List(300) {
             source.eraseColor(android.graphics.Color.rgb(it, 128, 128))
             val output = ByteArrayOutputStream()
             source.compress(Bitmap.CompressFormat.JPEG, 85, output)
