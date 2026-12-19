@@ -1,9 +1,9 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
@@ -35,13 +35,13 @@ class CatalogUiTest {
     }
 
     private fun click(label: String) {
-        compose.onNodeWithText(label).performClick()
+        compose.onNode(hasText(label) and hasClickAction()).performClick()
     }
 
     private fun selected(label: String) {
         compose.waitUntil(5_000) {
             try {
-                compose.onNodeWithText(label).assertIsSelected()
+                compose.onNode(hasText(label) and hasClickAction()).assertIsSelected()
                 true
             } catch (_: AssertionError) {
                 false
