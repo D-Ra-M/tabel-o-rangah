@@ -69,7 +69,7 @@ internal fun androidx.datastore.preferences.core.Preferences.value(key: String) 
 internal fun androidx.datastore.preferences.core.Preferences.layout(folder: Boolean): Layout {
     val order = Order.entries[value("sort$folder")]
     return Layout(
-        value("grid$folder") == 1,
+        (this[intPreferencesKey("grid$folder")] ?: if (folder) 1 else 0) == 1,
         if (folder && order == Order.Updated) Order.Created else order,
         value("reverse$folder") == 1,
     )

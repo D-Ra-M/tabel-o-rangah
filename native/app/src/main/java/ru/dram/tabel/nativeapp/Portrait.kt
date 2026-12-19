@@ -3,9 +3,11 @@ package ru.dram.tabel.nativeapp
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import java.io.ByteArrayOutputStream
 
 private const val MAX_BYTES = 30L * 1024 * 1024
@@ -14,7 +16,28 @@ private const val QUALITY = 85
 
 internal fun portrait(context: Context, uri: Uri): ByteArray {
     require(uri.scheme == "content")
-    return scalePhoto { checkNotNull(context.contentResolver.openInputStream(uri)) }
+    val resolver = context.contentResolver
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        return scalePhoto { checkNotNull(resolver.openInputStream(uri)) }
+    }
+    // One descriptor for cloud-backed and single-use providers. ImageDecoder applies EXIF rotation.
+    val descriptor = checkNotNull(resolver.openAssetFileDescriptor(uri, "r"))
+    return descriptor.use {
+        require(it.length <= MAX_BYTES)
+        val source = ImageDecoder.createSource { descriptor }
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val w = info.size.width
+            val h = info.size.height
+            val ratio = (EDGE.toDouble() / maxOf(w, h)).coerceAtMost(1.0)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSize((w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1))
+        }
+        try {
+            encode(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
 }
 
 internal fun scalePhoto(stream: () -> java.io.InputStream): ByteArray {
@@ -42,6 +65,15 @@ internal fun scalePhoto(stream: () -> java.io.InputStream): ByteArray {
     val scale = (EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
     val matrix = rotation(orientation).apply { postScale(scale, scale) }
     val resized = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    return try {
+        encode(resized)
+    } finally {
+        if (bitmap !== resized) bitmap.recycle()
+        resized.recycle()
+    }
+}
+
+private fun encode(resized: Bitmap): ByteArray {
     return ByteArrayOutputStream().use {
         check(resized.compress(Bitmap.CompressFormat.JPEG, QUALITY, it))
         it.toByteArray()

@@ -35,17 +35,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val DAY_BACKGROUND = 0xFFF5F8F5
-private const val DAY_PRIMARY = 0xFF096746
-private const val DAY_ON_SURFACE = 0xFF12241C
-private const val DAY_ON_SURFACE_VARIANT = 0xFF485D53
-private const val DAY_PRIMARY_CONTAINER = 0xFFD8F3E2
-private const val NIGHT_BACKGROUND = 0xFF090B0A
-private const val NIGHT_PRIMARY = 0xFFA5ED83
-private const val NIGHT_SURFACE = 0xFF1B1F1D
-private const val NIGHT_ON_SURFACE = 0xFFF3FAF5
-private const val NIGHT_ON_SURFACE_VARIANT = 0xFFBCCBC2
-private const val NIGHT_PRIMARY_CONTAINER = 0xFF203D30
+private const val DAY_BACKGROUND = 0xFFF4F6F5
+private const val DAY_PRIMARY = 0xFF08794E
+private const val DAY_ON_SURFACE = 0xFF19251F
+private const val DAY_ON_SURFACE_VARIANT = 0xFF59665F
+private const val DAY_PRIMARY_CONTAINER = 0xFFDFF5E7
+private const val NIGHT_BACKGROUND = 0xFF080B0A
+private const val NIGHT_PRIMARY = 0xFFA5ED85
+private const val NIGHT_SURFACE = 0xFF1A1E1C
+private const val NIGHT_ON_SURFACE = 0xFFF4F6F4
+private const val NIGHT_ON_SURFACE_VARIANT = 0xFFAFB9B3
+private const val NIGHT_PRIMARY_CONTAINER = 0xFF223B2C
+
+private const val DAY_INPUT = 0xFFF1F4F2
+private const val NIGHT_INPUT = 0xFF272C29
+private const val NIGHT_INK = 0xFF103524
 
 private val day = lightColorScheme(
     background = Color(DAY_BACKGROUND),
@@ -67,7 +71,7 @@ private val night = darkColorScheme(
 private val shapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(21.dp),
     extraLarge = RoundedCornerShape(26.dp),
 )
 private val base = Typography()
@@ -82,12 +86,17 @@ private val type = base.copy(
 internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
     val palette = if (dark) night else day
     val colors = palette.copy(
-        onPrimary = if (dark) Color(NIGHT_BACKGROUND) else Color.White,
+        onPrimary = if (dark) Color(NIGHT_INK) else Color.White,
         onPrimaryContainer = palette.primary,
         onBackground = palette.onSurface,
         outline = palette.onSurfaceVariant,
         secondary = palette.primary,
-        surfaceVariant = palette.primaryContainer,
+        surfaceVariant = Color(if (dark) NIGHT_INPUT else DAY_INPUT),
+        surfaceContainer = palette.surface,
+        surfaceContainerHigh = palette.surface,
+        surfaceContainerHighest = Color(if (dark) NIGHT_INPUT else DAY_INPUT),
+        secondaryContainer = palette.primaryContainer,
+        onSecondaryContainer = palette.primary,
     )
     MaterialTheme(colorScheme = colors, shapes = shapes, typography = type, content = content)
 }
@@ -132,9 +141,9 @@ internal fun Action(
     secondary: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp)
     val body: @Composable RowScope.() -> Unit = {
-        Icon(icon, null, Modifier.padding(end = 8.dp).size(20.dp))
+        ActionMark(icon)
         content()
     }
     if (secondary) {
@@ -142,4 +151,23 @@ internal fun Action(
     } else {
         Button(onClick, modifier, enabled, shape = MaterialTheme.shapes.large, content = body)
     }
+}
+
+@Composable
+private fun ActionMark(icon: ImageVector) {
+    val glyph = when (icon.name.substringAfterLast('.')) {
+        "Check" -> R.drawable.ic_check
+        "Add" -> R.drawable.ic_add
+        "Delete" -> R.drawable.ic_trash
+        "Edit" -> R.drawable.ic_edit
+        "Refresh" -> R.drawable.ic_restore
+        "Home" -> R.drawable.ic_home
+        "Close" -> R.drawable.ic_close
+        "Lock" -> R.drawable.ic_lock
+        "KeyboardArrowDown" -> R.drawable.ic_keyboard
+        "Send" -> R.drawable.ic_share
+        else -> null
+    }
+    val mark = Modifier.padding(end = 9.dp).size(22.dp)
+    if (glyph == null) Icon(icon, null, mark) else Glyph(glyph, modifier = mark)
 }

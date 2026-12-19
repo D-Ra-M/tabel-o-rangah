@@ -1,7 +1,5 @@
 package ru.dram.tabel.nativeapp
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,18 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -51,37 +42,38 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val labels = listOf("5", "4", "3", "2", "1", "О", "Н")
-private val medals = listOf("", "🥇", "🥈", "🥉")
-private const val WIDE = 388
+
+private const val WIDE = 268
 private const val CELL_WIDTH = 56
 private const val COMPACT_COLUMNS = 4
 private const val GRADES = 5
 
 @Composable
 internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi, shown: Boolean) {
-    val colors = MaterialTheme.colorScheme
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Portrait(row, session, shown)
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(row.name, Modifier.clickable { ui.rename(row) }, style = MaterialTheme.typography.titleMedium)
-                val place = row.standing
-                if (place != null) {
-                    Text("№ ${place.place} ${medals[place.medal]}", color = colors.onSurfaceVariant)
+            Portrait(row, session, shown) { ui.portrait = row }
+            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.name,
+                        Modifier.weight(1f).clickable { ui.rename(row) },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2
+                    )
+                    if (ui.selecting) {
+                        Checkbox(row.id in ui.selection, { ui.toggle(row.id) })
+                    } else {
+                        IconButton(onClick = { ui.delete(setOf(row.id)) }) {
+                            Glyph(R.drawable.ic_trash, "Удалить ${row.name}", Modifier.size(19.dp))
+                        }
+                    }
                 }
+                Standings(row)
             }
-            if (ui.selecting) {
-                Checkbox(row.id in ui.selection, { ui.toggle(row.id) })
-            } else {
-                IconButton(onClick = { ui.rename(row) }) { Icon(Icons.Default.Edit, "Изменить имя ${row.name}") }
-                IconButton(onClick = { ui.delete(setOf(row.id)) }) { Icon(Icons.Default.Delete, "Удалить ${row.name}") }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Оценок ${row.result.count}", color = colors.onSurfaceVariant)
-            Text("Баллы ${row.result.score}", color = colors.primary, style = MaterialTheme.typography.titleMedium)
         }
         BoxWithConstraints {
             val width = maxWidth.value / LocalDensity.current.fontScale
@@ -116,7 +108,11 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
             focus = it.isFocused
             session.focus(row.id, index, focus)
         }.semantics { contentDescription = "Оценка $label, ${row.name}" },
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface, textAlign = TextAlign.Center),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = colors.onSurface,
+            textAlign = TextAlign.Center,
+            fontSize = if (value.length >= 4) 12.sp else 16.sp
+        ),
         cursorBrush = SolidColor(colors.primary),
         singleLine = true,
         keyboardOptions = KeyboardOptions(
@@ -128,19 +124,21 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
             onDone = { manager.clearFocus() }
         ),
         decorationBox = { field ->
-            Column(
-                Modifier.fillMaxWidth().background(
-                    if (focus) colors.primaryContainer else colors.onSurface.copy(alpha = 0.06f),
-                    MaterialTheme.shapes.small,
-                ).padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     label,
                     color = if (index >= GRADES) colors.error else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall
                 )
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
+                        .background(
+                            if (focus) colors.primaryContainer else colors.surfaceVariant,
+                            MaterialTheme.shapes.small
+                        )
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     if (value.isEmpty() && !focus) Text("–", color = colors.onSurfaceVariant)
                     field()
                 }
@@ -150,12 +148,8 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
 }
 
 @Composable
-private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean) {
-    val edge = with(LocalDensity.current) { 72.dp.roundToPx() }
-    var menu by remember { mutableStateOf(false) }
-    val select = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) session.photo(row, uri)
-    }
+private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean, choose: () -> Unit) {
+    val edge = with(LocalDensity.current) { 76.dp.roundToPx() }
     val file = row.photo
     var image by remember(file, shown) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     LaunchedEffect(file, shown, edge) {
@@ -163,33 +157,53 @@ private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean) {
     }
     Box {
         Surface(
-            onClick = { menu = true },
+            onClick = choose,
             enabled = !session.busy && !session.failed,
-            modifier = Modifier.size(72.dp, 60.dp),
+            modifier = Modifier.size(76.dp, 66.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = MaterialTheme.shapes.medium
         ) {
             val bitmap = image
             if (bitmap == null) {
-                Icon(Icons.Default.Person, "Фото ${row.name}", Modifier.padding(14.dp))
+                Glyph(R.drawable.ic_camera, "Фото ${row.name}", Modifier.padding(21.dp))
             } else {
                 Image(bitmap, "Фото ${row.name}", contentScale = ContentScale.Crop)
             }
         }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(if (file == null) "Выбрать фото" else "Заменить фото") },
-                onClick = {
-                    menu = false
-                    select.launch("image/*")
-                }
-            )
-            if (file != null) {
-                DropdownMenuItem(text = { Text("Убрать фото") }, onClick = {
-                    menu = false
-                    session.photo(row, null)
-                })
-            }
-        }
+    }
+}
+
+@Suppress("MagicNumber")
+@Composable
+private fun Standings(row: EditorRow) {
+    val colors = MaterialTheme.colorScheme
+    val medal = row.standing?.medal
+    val (plate, ink) = when (medal) {
+        1 -> Color(0xFFFFE39A) to Color(0xFF634000)
+        2 -> Color(0xFFDCE4EF) to Color(0xFF354965)
+        3 -> Color(0xFFFFD0AB) to Color(0xFF71390A)
+        else -> colors.surfaceVariant to colors.onSurface
+    }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(
+            "№ " + (row.standing?.place ?: "–"),
+            Modifier.background(plate, shape).padding(horizontal = 5.dp, vertical = 4.dp),
+            color = ink,
+            fontSize = 12.sp
+        )
+        Text(
+            "Оценок ${row.result.count}",
+            Modifier.weight(1f),
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            fontSize = 12.sp
+        )
+        Text(
+            "Баллы ${row.result.score}",
+            Modifier.background(colors.primaryContainer, shape).padding(horizontal = 5.dp, vertical = 4.dp),
+            color = colors.primary,
+            fontSize = 12.sp
+        )
     }
 }

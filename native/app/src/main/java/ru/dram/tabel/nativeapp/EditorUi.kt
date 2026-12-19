@@ -18,14 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -50,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 internal class EditorUi {
+    var portrait by mutableStateOf<EditorRow?>(null)
     var selecting by mutableStateOf(false)
     var selection by mutableStateOf(emptySet<Long>())
     var removing by mutableStateOf(emptySet<Long>())
@@ -112,6 +109,7 @@ internal fun EditorScreen(session: EditorSession, close: () -> Unit) {
             else -> EditorActions(session, ui)
         }
     }
+    PhotoPicker(session, ui)
     if (ui.naming) NameParticipant(session, ui)
     if (ui.removing.isNotEmpty()) ConfirmRemoval(session, ui)
 }
@@ -144,7 +142,10 @@ private fun Participants(session: EditorSession, ui: EditorUi, modifier: Modifie
     ) {
         if (visible.isEmpty()) {
             item {
-                Panel { Heading(if (query.isEmpty()) "Добавьте первую строку" else "Ничего не найдено") }
+                EmptyNotice(
+                    R.drawable.ic_person,
+                    if (query.isEmpty()) "Добавьте первую строку" else "Ничего не найдено"
+                )
             }
         }
         items(visible, key = { it.id }) { row ->
@@ -178,11 +179,18 @@ private fun EditorStatus(session: EditorSession) {
 private fun EditorActions(session: EditorSession, ui: EditorUi) {
     var menu by remember { mutableStateOf(false) }
     val enabled = !session.busy && !session.failed
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Действия таблицы") }
+            androidx.compose.material3.Surface(
+                onClick = { menu = true },
+                shape = androidx.compose.foundation.shape.CircleShape,
+                modifier = Modifier.size(55.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_more, "Действия таблицы") }
+            }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem(
+                    leadingIcon = { Glyph(R.drawable.ic_expand) },
                     text = { Text(if (ui.full) "Обычный режим" else "На весь экран") },
                     onClick = {
                         menu = false
@@ -190,6 +198,7 @@ private fun EditorActions(session: EditorSession, ui: EditorUi) {
                     }
                 )
                 DropdownMenuItem(
+                    leadingIcon = { Glyph(R.drawable.ic_trash) },
                     text = { Text("Удалить строки") },
                     enabled = enabled && session.rows.isNotEmpty(),
                     onClick = {
@@ -198,7 +207,8 @@ private fun EditorActions(session: EditorSession, ui: EditorUi) {
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Очистить таблицу") },
+                    leadingIcon = { Glyph(R.drawable.ic_clear) },
+                    text = { Text("Очистить таблицу", color = MaterialTheme.colorScheme.error) },
                     enabled = enabled && session.rows.isNotEmpty(),
                     onClick = {
                         menu = false
@@ -229,7 +239,7 @@ private fun RowSelection(ui: EditorUi, session: EditorSession) {
 private fun NameParticipant(session: EditorSession, ui: EditorUi) {
     var name by remember { mutableStateOf(ui.target?.name.orEmpty()) }
     val close = { ui.naming = false }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = close,
         title = { Text("Имя участника") },
         text = {
@@ -252,7 +262,7 @@ private fun NameParticipant(session: EditorSession, ui: EditorUi) {
 @Composable
 private fun ConfirmRemoval(session: EditorSession, ui: EditorUi) {
     val close = { ui.removing = emptySet<Long>() }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = close,
         title = { Text(if (ui.removing.size == session.rows.size) "Очистить таблицу?" else "Удалить строки?") },
         text = { Text("Выбрано ${ui.removing.size}. Строки и их фотографии будут удалены безвозвратно.") },
@@ -271,10 +281,10 @@ private fun ConfirmRemoval(session: EditorSession, ui: EditorUi) {
 private fun EditorHeading(ui: EditorUi, session: EditorSession, back: () -> Unit) {
     if (!ui.full) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+            IconButton(onClick = back) { Glyph(R.drawable.ic_back, "Назад") }
             Text(session.sheet.name, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.titleLarge)
             IconButton(onClick = { ui.query = if (ui.query == null) "" else null }) {
-                Icon(Icons.Default.Search, "Поиск")
+                Glyph(R.drawable.ic_search, "Поиск")
             }
         }
     }

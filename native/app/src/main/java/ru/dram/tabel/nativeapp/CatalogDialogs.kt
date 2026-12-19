@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,10 +48,12 @@ import ru.dram.tabel.nativeapp.storage.Folder
 
 @Suppress("MagicNumber") // ARGB folder swatches
 internal val palette = listOf(
-    0xFF49AD80, 0xFF8272CE, 0xFFED995A, 0xFFDF688B, 0xFF579DDC,
-    0xFFEAB849, 0xFF69C2CA, 0xFF69976B, 0xFFBE70C8, 0xFFE77C6E,
-    0xFFB4C65A, 0xFF5981B9, 0xFF9B7971, 0xFF94A0AF, 0xFFDB8BAE,
-    0xFF67928F, 0xFFAA93EE, 0xFFCDAC7A, 0xFF3BBAA4, 0xFF8A97CD
+    0xFF55BB83, 0xFF9391ED, 0xFFEF945D, 0xFFE77391, 0xFF5FAADE,
+    0xFFFFB9C9, 0xFFFFAFB0, 0xFFFFC399, 0xFFFFE290, 0xFFBCE589,
+    0xFF83E3D3, 0xFFED65AB, 0xFFEA5656, 0xFFF47932, 0xFFE9BB47,
+    0xFF85BD43, 0xFF22B8A7, 0xFF92D8FF, 0xFF7097FF, 0xFF8166E3,
+    0xFFC68AE9, 0xFFB68D75, 0xFF97A8B8, 0xFF328EB5, 0xFF375FC9,
+    0xFF654DB6, 0xFFAA52BC, 0xFF94604B, 0xFF66798E,
 ).map { Color(it) }
 
 internal enum class Popup { View, Sort, Actions, Versions, Name, Move, Trash, Erase }
@@ -96,7 +97,7 @@ internal fun CatalogDialog(model: CatalogModel, ui: Browser, prefs: Preferences)
         }
         Popup.Trash, Popup.Erase -> {
             val erase = ui.popup == Popup.Erase
-            AlertDialog(
+            SheetPanel(
                 onDismissRequest = close,
                 title = { Text(if (erase) "Удалить навсегда?" else "Переместить в корзину?") },
                 text = {
@@ -121,7 +122,7 @@ internal fun CatalogDialog(model: CatalogModel, ui: Browser, prefs: Preferences)
 @Composable
 private fun Actions(model: CatalogModel, ui: Browser) {
     val item = ui.target ?: return
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = ui::clear,
         title = { Text(item.name, maxLines = 2) },
         confirmButton = {},
@@ -175,7 +176,7 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
     val key = if (view) "viewTab" else "sortTab"
     val folder = prefs.value(key) == 1
     val current = prefs.layout(folder)
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = close,
         title = { Text(if (view) "Вид" else "Сортировка") },
         confirmButton = { TextButton(onClick = close) { Text("Готово") } },
@@ -188,7 +189,7 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
                 }
                 if (view) {
                     listOf("Список", "Сетка").forEachIndexed { index, name ->
-                        Choice(name, prefs.value("grid$folder") == index) { model.setting("grid$folder", index) }
+                        Choice(name, current.grid == (index == 1)) { model.setting("grid$folder", index) }
                     }
                 } else {
                     Order.entries.filterNot { folder && it == Order.Updated }.forEach { order ->
@@ -229,7 +230,7 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
         ui.folder -> "Название папки"
         else -> "Название таблицы"
     }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = close,
         title = { Text(title) },
         text = {
@@ -249,7 +250,7 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
     )
 }
 
-private const val SWATCHES = 5
+private const val SWATCHES = 6
 
 @Composable
 private fun Palette(selected: Int, choose: (Int) -> Unit) {
@@ -327,7 +328,7 @@ internal fun Tree(tree: List<Folder>, excluded: Set<Long>, modifier: Modifier, o
 private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, move: (Long?, String?) -> Unit) {
     var create by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = close,
         title = { Text("Куда переместить") },
         text = {
@@ -364,14 +365,5 @@ private fun FolderSecurity(item: Item, model: CatalogModel, ui: Browser) {
                 Text(if (locked) "Снять пароль" else "Установить пароль")
             }
         }
-    }
-}
-
-@Composable
-internal fun FolderSymbol(page: Directory, folder: ru.dram.tabel.nativeapp.storage.Folder) {
-    if (page.locks.any { it.id == folder.id }) {
-        Icon(Icons.Default.Lock, "Защищённая папка", tint = palette[folder.color])
-    } else {
-        Icon(painterResource(R.drawable.folder), null, tint = palette[folder.color])
     }
 }

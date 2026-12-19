@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Табель · RC</string>
+    <string name="app_name">Табель о рангах</string>
     <string name="title">Табель о рангах</string>
-    <string name="version">1.0 · RC 1</string>
+    <string name="version">1.0 · RC 2</string>
     <string name="empty">Учебная таблица</string>
     <string name="try_rating">Открыть рейтинг</string>
     <string name="demo">Пример рейтинга</string>
@@ -23,8 +23,7 @@
     <string name="light">Светлая</string>
     <string name="dark">Тёмная</string>
     <string name="failure">Настройки недоступны. Проверьте свободное место.</string>
-    <color name="alpha_background">#253E52</color>
-    <color name="background">#F5F8F5</color>
+    <color name="background">#F4F6F5</color>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
     </style>

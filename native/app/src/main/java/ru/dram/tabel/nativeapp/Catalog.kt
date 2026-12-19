@@ -1,10 +1,7 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,29 +18,19 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -58,16 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.launch
-import ru.dram.tabel.nativeapp.ranking.calculate
-import ru.dram.tabel.nativeapp.storage.Entry
-import java.text.SimpleDateFormat
-import java.util.Locale
+
+private const val GRID_UNITS = 6
 
 @Composable
 internal fun Catalog(model: CatalogModel) {
@@ -85,7 +68,7 @@ internal fun Catalog(model: CatalogModel) {
             drawerState = drawer,
             gesturesEnabled = page.sheet == null,
             drawerContent = {
-                ModalDrawerSheet {
+                ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.padding(16.dp)) {
                         Heading("Папки")
                         Tree(page.tree, emptySet(), Modifier.weight(1f)) {
@@ -113,7 +96,7 @@ internal fun Catalog(model: CatalogModel) {
                 }
             }
             BackHandler(back || drawer.isOpen) { navigate() }
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 12.dp)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 14.dp)) {
                 Header(model, ui, back, navigate) { scope.launch { drawer.open() } }
                 if (model.failed) {
                     Text(
@@ -125,30 +108,6 @@ internal fun Catalog(model: CatalogModel) {
                 BottomActions(model, ui)
             }
             CatalogDialog(model, ui, prefs)
-        }
-    }
-}
-
-@Composable
-private fun Toolbar(page: Directory, ui: Browser, model: CatalogModel) {
-    if (page.sheet != null) return
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (page.bin) {
-            Text("Удаление через 30 дней", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = {
-                ui.selected = page.folders.map { it.id }.toSet() + page.cards.map { -it.sheet.id }
-                ui.popup = Popup.Erase
-            }, enabled = page.folders.isNotEmpty() || page.cards.isNotEmpty()) { Text("Очистить") }
-        } else {
-            IconButton(onClick = { ui.name(true) }) {
-                Icon(painterResource(R.drawable.folder), "Создать папку")
-            }
-            TextButton(onClick = { ui.popup = Popup.Sort }) { Text("Сортировка") }
-            TextButton(onClick = { ui.popup = Popup.View }) { Text("Вид") }
-            Exchange(model)
         }
     }
 }
@@ -188,7 +147,7 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
     val groups = remember(list, sheets) { groupDays(list, sheets.order) }
     val state = rememberLazyGridState()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(140.dp),
+        columns = GridCells.Fixed(GRID_UNITS),
         state = state,
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,12 +161,17 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
         groups.forEach { (day, group) ->
             if (day.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(day, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        day,
+                        Modifier.padding(start = 8.dp, top = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             items(group, key = { it.id }, span = {
                 val layout = if (it.folder != null) folders else sheets
-                GridItemSpan(if (layout.grid) 1 else maxLineSpan)
+                GridItemSpan(if (!layout.grid) maxLineSpan else if (it.folder != null) 2 else GRID_UNITS / 2)
             }) { item ->
                 val layout = if (item.folder != null) folders else sheets
                 Tile(item, model, ui, layout) {
@@ -249,122 +213,13 @@ private fun Handle(id: Long, state: LazyGridState, drop: (Long) -> Unit) {
 }
 
 @Composable
-private fun Score(row: Entry) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(row.name, Modifier.weight(1f), maxLines = 1)
-        Text(
-            calculate(row.name, row.grades.counts.values()).score.toString(),
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout, handle: @Composable () -> Unit) {
-    val page = model.directory
-    val folder = item.folder
-    val colors = MaterialTheme.colorScheme
-    val actions = {
-        ui.target = item
-        ui.popup = Popup.Actions
-    }
-    val selected = item.id in ui.selected
-    Surface(shape = MaterialTheme.shapes.large, color = if (selected) colors.primaryContainer else colors.surface) {
-        Column(
-            Modifier.fillMaxWidth().combinedClickable(
-                onLongClick = { ui.toggle(item.id) },
-                onClick = {
-                    when {
-                        ui.selected.isNotEmpty() -> ui.toggle(item.id)
-                        page.bin -> actions()
-                        folder != null -> model.open(folder.id)
-                        else -> model.show(checkNotNull(item.card).sheet)
-                    }
-                }
-            ).padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selected) {
-                    Icon(Icons.Default.Check, "Выбрано")
-                } else if (folder != null) {
-                    FolderSymbol(page, folder)
-                }
-                Text(item.name, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium)
-                if (ui.selected.isEmpty()) {
-                    IconButton(onClick = actions) { Icon(Icons.Default.MoreVert, "Действия ${item.name}") }
-                }
-            }
-            if (!layout.grid && folder != null && !page.bin) {
-                Text(
-                    page.totals[folder.id].orEmpty(),
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            item.card?.let { card ->
-                card.preview.forEach { Score(it) }
-                val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
-                Text(
-                    "${format.format(card.sheet.updatedAt)} · Строк ${card.size}",
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            handle()
-        }
-    }
-}
-
-@Composable
-private fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: () -> Unit, menu: () -> Unit) {
-    val page = model.directory
-    val nested = page.folder != null || page.sheet != null || page.bin
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (back) {
-            IconButton(onClick = navigate) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
-        } else {
-            IconButton(onClick = menu) { Icon(Icons.Default.Menu, "Меню") }
-        }
-        Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2)
-        if (!nested) {
-            IconButton(onClick = { model.options = true }) { Icon(Icons.Default.Settings, "Пример и тема") }
-        }
-        IconButton(onClick = { ui.query = if (ui.query == null) "" else null }) {
-            Icon(Icons.Default.Search, "Поиск")
-        }
-    }
-    Toolbar(page, ui, model)
-    ui.query?.let {
-        OutlinedTextField(
-            it,
-            { ui.query = it },
-            Modifier.fillMaxWidth(),
-            singleLine = true,
-            trailingIcon = { Voice { ui.query = it } },
-            placeholder = { Text("Поиск по названию") }
-        )
-    }
-}
-
-@Composable
 private fun Empty(page: Directory, query: String) {
-    Panel {
-        Heading(
-            when {
-                query.isNotEmpty() -> "Ничего не найдено"
-                page.sheet != null -> "Добавьте первую строку"
-                page.bin -> "Корзина пуста"
-                else -> "Здесь пока пусто"
-            }
-        )
-        if (query.isEmpty() && page.sheet == null && !page.bin) {
-            Text(
-                "Создайте таблицу или папку для группы."
-            )
-        }
+    val label = when {
+        query.isNotEmpty() -> "Ничего не найдено"
+        page.bin -> "Корзина пуста"
+        else -> "Здесь пока нет таблиц"
     }
+    EmptyNotice(if (page.bin) R.drawable.ic_trash else R.drawable.ic_table, label)
 }
 
 @Composable
@@ -373,8 +228,6 @@ private fun BottomActions(model: CatalogModel, ui: Browser) {
     if (ui.selected.isNotEmpty()) {
         SelectionBar(model, ui)
     } else if (!page.bin) {
-        Action({ ui.name(false) }, Icons.Default.Add, enabled = !model.busy) {
-            Text("Создать")
-        }
+        CreateButton(model, ui)
     }
 }

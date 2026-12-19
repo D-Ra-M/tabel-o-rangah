@@ -20,9 +20,10 @@ class HomeTest {
     @Before
     fun openMenu() {
         compose.waitUntil(timeoutMillis = 20_000) {
-            compose.onAllNodes(hasContentDescription("Пример и тема")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("Действия")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Пример и тема").performClick()
+        compose.onNodeWithContentDescription("Действия").performClick()
+        compose.onNodeWithText("Пример и тема").performScrollTo().performClick()
     }
 
     @Test

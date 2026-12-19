@@ -26,7 +26,8 @@ def tap(node):
     adb('shell', 'input', 'tap', str((x + right) // 2), str((y + bottom) // 2))
 
 
-tap(wait_for(**{"content-desc": "Пример и тема"}))
+tap(wait_for(**{"content-desc": "Действия"}))
+tap(wait_for(text="Пример и тема"))
 tap(wait_for(text='Открыть рейтинг'))
 wait_for(text='Сохранено на телефоне')
 tap(wait_for(**{'content-desc': 'Добавить 5, сейчас 0'}))
@@ -34,7 +35,8 @@ wait_for(text='Оценок 1 · Баллы 10')
 wait_for(text='Сохранено на телефоне')
 adb('shell', 'am', 'force-stop', APP)
 adb('shell', 'am', 'start', '-W', '-n', APP + '/ru.dram.tabel.nativeapp.MainActivity')
-tap(wait_for(**{"content-desc": "Пример и тема"}))
+tap(wait_for(**{"content-desc": "Действия"}))
+tap(wait_for(text="Пример и тема"))
 tap(wait_for(text='Открыть рейтинг'))
 wait_for(text='Сохранено на телефоне')
 wait_for(text='Оценок 1 · Баллы 10')
@@ -81,3 +83,40 @@ for label in ['Math', 'Anna', '144']:
     wait_for(text=label)
 Path('app/build/reports/screens/folder.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 print('PASS folder isolation, saved participant and preview after restart')
+
+# Exercise the system document picker in the minified APK on a clean emulator.
+tap(wait_for(text='Math'))
+path = '/sdcard/Download/PortraitTest.png'
+adb('push', '../assets/icons/icon-512.png', path)
+adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file://' + path)
+tap(wait_for(**{'content-desc': 'Фото Anna'}))
+tap(wait_for(text='Выбрать фото'))
+try:
+    for attempt in range(8):
+        adb('shell', 'uiautomator', 'dump', '/sdcard/chooser.xml')
+        nodes = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/chooser.xml'))
+        found = next((node for node in nodes.iter('node') if 'PortraitTest' in node.get('text','')), None)
+        if found is not None:
+            tap(found)
+            break
+        if attempt == 1:
+            adb('shell', 'input', 'swipe', '0', '300', '300', '300', '300')
+        if attempt == 2:
+            folder = next((node for node in nodes.iter('node') if node.get('text') in ['Downloads','Загрузки']), None)
+            if folder is not None:
+                tap(folder)
+    else:
+        raise AssertionError('Document unavailable in picker')
+    wait_for(text='Сохранено на телефоне')
+    restart()
+    tap(wait_for(text='Group'))
+    tap(wait_for(text='Math'))
+    tap(wait_for(**{'content-desc': 'Фото Anna'}))
+    wait_for(text='Заменить фото')
+    tap(wait_for(text='Убрать фото'))
+    wait_for(text='Сохранено на телефоне')
+    print('PASS portrait selected through DocumentsUI and retained after restart')
+finally:
+    Path('app/build/reports/screens/portrait.png').write_bytes(adb('exec-out','screencap','-p'))
+    Path('app/build/reports/chooser.xml').write_bytes(adb('exec-out','cat','/sdcard/chooser.xml'))
+    Path('app/build/reports/crash.txt').write_bytes(adb('logcat','-b','crash','-d'))

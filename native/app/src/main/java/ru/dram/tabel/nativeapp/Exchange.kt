@@ -7,7 +7,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,12 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -84,9 +78,8 @@ private fun work(): Work {
 }
 
 @Composable
-internal fun Exchange(model: CatalogModel) {
+internal fun Exchange(model: CatalogModel, ui: Browser) {
     val job = work()
-    val page = model.directory
     var menu by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf<Mode?>(null) }
     var groups by remember { mutableStateOf(emptyList<Group>()) }
@@ -109,19 +102,10 @@ internal fun Exchange(model: CatalogModel) {
             if (source?.scheme == "content") load(source)
         }
     }
-    Box {
-        IconButton({ menu = true }, enabled = !job.busy) { Icon(Icons.Default.MoreVert, "Обмен файлами") }
-        DropdownMenu(menu, { menu = false }) {
-            Mode.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    enabled = option != Mode.Share || page.cards.isNotEmpty(),
-                    onClick = {
-                        menu = false
-                        if (option == Mode.Load) picker.launch(arrayOf("*/*")) else mode = option
-                    }
-                )
-            }
+    IconButton({ menu = true }, enabled = !job.busy) { Glyph(R.drawable.ic_more, "Действия") }
+    if (menu) {
+        ExchangeMenu(model, ui, { menu = false }) {
+            if (it == Mode.Load) picker.launch(arrayOf("*/*")) else mode = it
         }
     }
     when (mode) {
@@ -155,7 +139,7 @@ private fun Selection(job: Work, model: CatalogModel, groups: List<Group>, close
             }
         }
     }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = { if (!job.busy) close() },
         title = { Text("Выбрано " + picked.size) },
         text = {
@@ -208,7 +192,7 @@ private fun ArchiveDialog(job: Work, model: CatalogModel, mode: Mode, close: () 
             }
         }
     }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = { if (!job.busy) close() },
         title = { Text(mode.label) },
         text = {
@@ -261,7 +245,7 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit) {
             }
         }) { versions = it }
     }
-    AlertDialog(
+    SheetPanel(
         onDismissRequest = { if (!job.busy) close() },
         title = { Text("История · " + sheet.name) },
         text = {
@@ -334,4 +318,38 @@ private fun Work.saveArchive(uri: Uri, transfer: Transfer, secure: Boolean, pass
         toast("Архив сохранён")
         close()
     }
+}
+
+@Composable
+private fun ExchangeMenu(model: CatalogModel, ui: Browser, close: () -> Unit, select: (Mode) -> Unit) {
+    val page = model.directory
+    val all = page.folders.map { it.id }.toSet() + page.cards.map { -it.sheet.id }
+    fun action(block: () -> Unit) {
+        close()
+        block()
+    }
+    SheetPanel(close, { Text("Действия") }, {}, {
+        Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
+            if (all.isNotEmpty()) MenuLine(R.drawable.ic_check, "Выбрать все") { action { ui.selected = all } }
+            MenuLine(R.drawable.ic_grid, "Вид") { action { ui.popup = Popup.View } }
+            if (page.bin) {
+                MenuLine(R.drawable.ic_trash, "Очистить корзину", all.isNotEmpty()) {
+                    action {
+                        ui.selected = all
+                        ui.popup = Popup.Erase
+                    }
+                }
+            } else {
+                MenuLine(R.drawable.ic_sort, "Сортировка") { action { ui.popup = Popup.Sort } }
+                MenuLine(R.drawable.ic_new_folder, "Создать папку") { action { ui.name(true) } }
+                MenuLine(R.drawable.ic_import, "Загрузить") { action { select(Mode.Load) } }
+                MenuLine(R.drawable.ic_share, "Поделиться", page.cards.isNotEmpty()) { action { select(Mode.Share) } }
+                if (page.folder == null) {
+                    MenuLine(R.drawable.ic_backup, Mode.Save.label) { action { select(Mode.Save) } }
+                    MenuLine(R.drawable.ic_restore, Mode.Restore.label) { action { select(Mode.Restore) } }
+                    MenuLine(R.drawable.ic_person, "Пример и тема") { action { model.options = true } }
+                }
+            }
+        }
+    })
 }
