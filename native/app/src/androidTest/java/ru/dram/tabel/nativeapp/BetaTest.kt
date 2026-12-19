@@ -9,7 +9,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.SavedRow
+import ru.dram.tabel.nativeapp.storage.Selection
 import ru.dram.tabel.nativeapp.storage.Snapshot
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
 import ru.dram.tabel.nativeapp.storage.capture
@@ -38,6 +40,10 @@ class BetaTest {
         val stamp = db.versions().list(sheet).single()
         val previous = db.versions().read(stamp.id, sheet).decode()
         assertEquals(people, previous)
+        db.withTransaction { db.catalogRows().eraseSheets(listOf(sheet)) }
+        assertEquals(stamp, db.versions().list(sheet).single())
+        Library(db).trash(Selection(sheets = setOf(sheet)))
+        assertEquals(stamp, db.versions().list(sheet).single())
         db.withTransaction { db.catalogRows().eraseSheets(listOf(sheet)) }
         assertTrue(db.versions().list(sheet).isEmpty())
         db.verifyIntegrity()
