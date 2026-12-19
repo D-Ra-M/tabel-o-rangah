@@ -185,6 +185,7 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
         (first + second).filter { it.name.contains(query, true) }
     }
     val rows = page.entries.filter { it.name.contains(query, true) }
+    val groups = remember(list, sheets) { groupDays(list, sheets.order) }
     val state = rememberLazyGridState()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(140.dp),
@@ -198,20 +199,21 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
                 Empty(page, query)
             }
         }
-        items(list, key = { it.id }, span = {
-            val layout = if (it.folder != null) folders else sheets
-            GridItemSpan(if (layout.grid) 1 else maxLineSpan)
-        }) { item ->
-            val layout = if (item.folder != null) folders else sheets
-            Tile(item, model, ui, layout) {
-                if (layout.order == Order.Manual && query.isEmpty() && !page.bin) {
-                    Handle(item.id, state) { target ->
-                        val ids = list.map { it.id }.filter { (it > 0) == (item.id > 0) }.toMutableList()
-                        val index = ids.indexOf(target)
-                        if (index >= 0 && target != item.id) {
-                            ids.remove(item.id)
-                            ids.add(index, item.id)
-                            model.reorder(ids)
+        groups.forEach { (day, group) ->
+            if (day.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(day, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(group, key = { it.id }, span = {
+                val layout = if (it.folder != null) folders else sheets
+                GridItemSpan(if (layout.grid) 1 else maxLineSpan)
+            }) { item ->
+                val layout = if (item.folder != null) folders else sheets
+                Tile(item, model, ui, layout) {
+                    if (layout.order == Order.Manual && query.isEmpty() && !page.bin) {
+                        Handle(item.id, state) { target ->
+                            reordered(list, item.id, target)?.let(model::reorder)
                         }
                     }
                 }
@@ -221,7 +223,7 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
             Panel {
                 Score(row)
                 MarkButtons(row.grades.counts.values()) { mark ->
-                    model.save(row, row.grades.counts.increment(mark))
+                    model.save(row, mark)
                 }
             }
         }
@@ -241,7 +243,7 @@ private fun Handle(id: Long, state: LazyGridState, drop: (Long) -> Unit) {
                 val origin = items.find { it.key == id } ?: return@detectDragGestures
                 val x = origin.offset.x + origin.size.width / 2 + delta.x
                 val y = origin.offset.y + origin.size.height / 2 + delta.y
-                items.minByOrNull {
+                items.filter { it.key is Long }.minByOrNull {
                     kotlin.math.abs(x - it.offset.x - it.size.width / 2) +
                         kotlin.math.abs(y - it.offset.y - it.size.height / 2)
                 }?.let { current(it.key as Long) }

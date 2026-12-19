@@ -9,7 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.launch
-import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.ranking.MAX_COUNT
+import ru.dram.tabel.nativeapp.ranking.Mark
 import ru.dram.tabel.nativeapp.storage.Entry
 import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.GradeStore
@@ -59,6 +60,9 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         private set
     var options by mutableStateOf(false)
 
+    private val writes = kotlinx.coroutines.sync.Mutex()
+    private var waiting = 0
+
     init {
         runTask {
             library.cleanup()
@@ -66,11 +70,13 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    private fun runTask(action: suspend () -> Unit) {
-        if (busy) return
+    private fun runTask(queue: Boolean = false, action: suspend () -> Unit) {
+        if (busy && !queue) return
+        waiting++
         busy = true
         failed = false
         viewModelScope.launch {
+            writes.lock()
             try {
                 action()
             } catch (_: SQLiteException) {
@@ -80,7 +86,9 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             } catch (_: IllegalArgumentException) {
                 failed = true
             } finally {
-                busy = false
+                waiting--
+                busy = waiting > 0
+                writes.unlock()
             }
         }
     }
@@ -130,10 +138,8 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
 
     fun show(sheet: Sheet) = runTask {
         val rows = db.withTransaction {
-            db.catalogRows().entries(sheet.id, -1).map { row ->
-                val id = row.grades.participantId
-                if (db.journal().pending(id) == null) row else row.copy(grades = GradeStore(db).recover(id))
-            }
+            index.pending(sheet.id).forEach { GradeStore(db).recover(it) }
+            index.entries(sheet.id, -1)
         }
         directory = Directory(directory.folder, sheet, entries = rows)
     }
@@ -159,8 +165,12 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun save(row: Entry, counts: Counts) = runTask {
-        val saved = GradeStore(db).save(row.grades, counts)
+    fun save(row: Entry, mark: Mark) = runTask(queue = true) {
+        val latest = directory.entries.firstOrNull {
+            it.grades.participantId == row.grades.participantId
+        }?.grades ?: return@runTask
+        if (latest.counts.values()[mark.ordinal] >= MAX_COUNT) return@runTask
+        val saved = GradeStore(db).save(latest, latest.counts.increment(mark))
         directory = directory.copy(
             entries = directory.entries.map {
                 if (it.grades.participantId == saved.participantId) it.copy(grades = saved) else it

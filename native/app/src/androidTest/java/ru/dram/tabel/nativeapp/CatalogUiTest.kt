@@ -1,0 +1,51 @@
+package ru.dram.tabel.nativeapp
+
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Rule
+import org.junit.Test
+
+class CatalogUiTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun rememberDisplayAndSortTabsSeparately() {
+        compose.waitUntil(20_000) {
+            compose.onAllNodes(hasText("Вид")).fetchSemanticsNodes().isNotEmpty()
+        }
+        click("Вид")
+        click("Папки")
+        selected("Папки")
+        click("Сетка")
+        click("Готово")
+        click("Сортировка")
+        selected("Таблицы")
+        click("Готово")
+        compose.activityRule.scenario.recreate()
+        click("Вид")
+        selected("Папки")
+        click("Список")
+        click("Таблицы")
+        selected("Таблицы")
+        click("Готово")
+    }
+
+    private fun click(label: String) {
+        compose.onNodeWithText(label).performClick()
+    }
+
+    private fun selected(label: String) {
+        compose.waitUntil(5_000) {
+            try {
+                compose.onNodeWithText(label).assertIsSelected()
+                true
+            } catch (_: AssertionError) {
+                false
+            }
+        }
+    }
+}

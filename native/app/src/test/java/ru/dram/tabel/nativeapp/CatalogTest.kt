@@ -30,4 +30,11 @@ class CatalogTest {
         assertEquals(items, prefs.layout(false).arrange(items))
         assertEquals(items.reversed(), Layout(false, Order.Name, false).arrange(items))
     }
+
+    @Test
+    fun draggingKeepsOtherSectionIntact() {
+        val items = listOf(Item(1, "A"), Item(-1, "B"), Item(-2, "C"))
+        assertEquals(listOf(-2L, -1L), reordered(items, -1, -2))
+        assertEquals(null, reordered(items, -1, 1))
+    }
 }

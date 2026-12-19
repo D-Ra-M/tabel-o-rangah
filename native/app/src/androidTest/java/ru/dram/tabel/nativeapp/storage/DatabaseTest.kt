@@ -179,4 +179,19 @@ class DatabaseTest {
             assertEquals(folder, db.library().folder(folder)?.id)
         }
     }
+
+    @Test
+    fun restoringSheetWithoutDeletedAncestorMakesItReachable() = runBlocking {
+        withDatabase { db ->
+            val library = Library(db)
+            val root = library.createFolder("Parent")
+            val nested = library.createFolder("Child", root)
+            val sheet = library.createSheet("Table", nested)
+            val selection = Selection(sheets = setOf(sheet))
+            library.trash(selection)
+            library.trash(Selection(folders = setOf(root)))
+            library.restore(selection)
+            assertEquals(sheet, db.library().sheets(null).single().id)
+        }
+    }
 }

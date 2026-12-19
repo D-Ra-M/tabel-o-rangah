@@ -74,3 +74,25 @@ internal fun androidx.datastore.preferences.core.Preferences.layout(folder: Bool
         value("reverse$folder") == 1,
     )
 }
+
+internal fun reordered(items: List<Item>, id: Long, target: Long): List<Long>? {
+    val ids = items.map { it.id }.filter { (it > 0) == (id > 0) }.toMutableList()
+    val index = ids.indexOf(target)
+    if (index < 0 || target == id) return null
+    ids.remove(id)
+    ids.add(index, id)
+    return ids
+}
+
+internal fun groupDays(items: List<Item>, order: Order): Map<String, List<Item>> {
+    val format = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+    return items.groupBy { item ->
+        val sheet = item.card?.sheet
+        when {
+            sheet == null -> ""
+            order == Order.Created -> format.format(sheet.createdAt)
+            order == Order.Updated -> format.format(sheet.updatedAt)
+            else -> ""
+        }
+    }
+}

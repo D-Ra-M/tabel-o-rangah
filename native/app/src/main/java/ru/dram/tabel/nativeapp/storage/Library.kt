@@ -58,7 +58,30 @@ class Library(private val db: TabelDatabase) {
 
     suspend fun trash(items: Selection, now: Long = System.currentTimeMillis()) = setDeletion(items, now)
 
-    suspend fun restore(items: Selection) = setDeletion(items, null)
+    suspend fun restore(items: Selection) = db.withTransaction {
+        setDeletion(items, null)
+        // If a parent remains in the bin, make the restored item reachable at the root.
+        items.folders.forEach {
+            val node = requireNotNull(dao.folder(it))
+            if (hidden(node.parentId)) dao.update(node.copy(parentId = null))
+        }
+        items.sheets.forEach {
+            val node = requireNotNull(dao.sheet(it))
+            if (hidden(node.folderId)) dao.update(node.copy(folderId = null))
+        }
+    }
+
+    private fun hidden(parent: Long?): Boolean {
+        var current = parent
+        val seen = mutableSetOf<Long>()
+        while (current != null) {
+            check(seen.add(current))
+            val node = requireNotNull(dao.folder(current))
+            if (node.deletedAt != null) return true
+            current = node.parentId
+        }
+        return false
+    }
 
     private suspend fun setDeletion(items: Selection, time: Long?) = db.withTransaction {
         items.folders.forEach {

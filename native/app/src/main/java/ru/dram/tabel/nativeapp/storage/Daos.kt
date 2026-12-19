@@ -40,6 +40,11 @@ interface LibraryDao {
 
 @Dao
 interface EntryDao {
+    @Query(
+        "SELECT d.participantId FROM drafts d JOIN participants p ON p.id=d.participantId WHERE p.sheetId=:sheet"
+    )
+    fun pending(sheet: Long): List<Long>
+
     @Query("SELECT * FROM folders ORDER BY position, id")
     fun tree(): List<Folder>
 
