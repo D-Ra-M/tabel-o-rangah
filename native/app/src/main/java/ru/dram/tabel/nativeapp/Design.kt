@@ -1,5 +1,8 @@
 package ru.dram.tabel.nativeapp
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,9 +28,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -151,7 +156,8 @@ internal fun Action(
     secondary: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp)
+    val presses = remember { MutableInteractionSource() }
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp).pressFeedback(presses)
     val body: @Composable RowScope.() -> Unit = {
         ActionMark(icon)
         content()
@@ -162,6 +168,7 @@ internal fun Action(
             modifier,
             enabled,
             shape = MaterialTheme.shapes.medium,
+            interactionSource = presses,
             colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                 contentColor = if (icon.name.endsWith("Delete")) {
                     MaterialTheme.colorScheme.error
@@ -176,7 +183,14 @@ internal fun Action(
             ) { androidx.compose.foundation.layout.Row(Modifier.weight(1f), content = content) }
         }
     } else {
-        Button(onClick, modifier, enabled, shape = MaterialTheme.shapes.large, content = body)
+        Button(
+            onClick,
+            modifier,
+            enabled,
+            shape = MaterialTheme.shapes.large,
+            interactionSource = presses,
+            content = body
+        )
     }
 }
 
@@ -197,4 +211,16 @@ private fun ActionMark(icon: ImageVector) {
     }
     val mark = Modifier.padding(end = 9.dp).size(22.dp)
     if (glyph == null) Icon(icon, null, mark) else Glyph(glyph, modifier = mark)
+}
+
+private const val PRESSED_SCALE = .96f
+
+@Composable
+internal fun Modifier.pressFeedback(source: MutableInteractionSource): Modifier {
+    val pressed = source.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed.value) PRESSED_SCALE else 1f, label = "buttonScale")
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
 }

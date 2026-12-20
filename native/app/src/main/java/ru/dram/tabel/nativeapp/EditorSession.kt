@@ -53,9 +53,11 @@ internal class EditorScroll(var index: Int = 0, var offset: Int = 0)
 internal class EditorSession(
     private val context: Context,
     private val db: TabelDatabase,
-    val sheet: Sheet,
+    sheet: Sheet,
     private val scope: CoroutineScope,
 ) {
+    var sheet by mutableStateOf(sheet)
+        private set
     val thumbnails = Thumbnails(context)
     private val dao = db.editor()
     private val files = PrivateFiles(context)
@@ -71,7 +73,9 @@ internal class EditorSession(
         private set
     var scroll = EditorScroll()
     var editing by mutableStateOf(false)
-    private var focused: Pair<Long, Int>? = null
+    private var focused by mutableStateOf<Pair<Long, Int>?>(null)
+    val activeRow get() = focused?.first
+    private val names = linkedMapOf<EditorRow, String>()
     var added by mutableStateOf<Long?>(null)
     private var retry: (suspend () -> Unit)? = null
 
@@ -122,13 +126,62 @@ internal class EditorSession(
         if (!busy && !failed) execute {}
     }
 
+    fun renameSheet(value: String) = execute {
+        val title = value.trim()
+        require(title.length in 1..NAME_LIMIT)
+        sheet = db.withTransaction {
+            val library = db.library()
+            val current = checkNotNull(library.sheet(sheet.id))
+            current.copy(name = title, updatedAt = System.currentTimeMillis()).also { library.update(it) }
+        }
+    }
+
+    fun name(row: EditorRow?, value: String) {
+        if (row == null) {
+            execute {
+                val name = value.trim()
+                require(name.length in 1..PERSON_LIMIT)
+                val id = db.withTransaction {
+                    db.capture(sheet.id)
+                    Library(db).addParticipant(sheet.id, name, dao.next(sheet.id))
+                }
+                val created = EditorRow(Entry(name, Grades(id, Counts())), null)
+                original = original + created
+                rows = rows + created
+                added = id
+                refresh()
+            }
+            return
+        }
+        val name = value.trim()
+        if (name.isEmpty() || name == row.name) return
+        names[row] = name
+        row.name = name
+        row.result = calculate(name, row.counts().values())
+        refresh()
+        if (!busy && !failed) execute {}
+    }
+
     private suspend fun flush() {
-        while (pending.isNotEmpty()) {
-            val row = pending.first()
-            val counts = row.counts()
-            if (db.withTransaction { db.journal().pending(row.id) != null }) row.confirmed = grades.recover(row.id)
-            row.confirmed = grades.save(row.confirmed, counts)
-            if (row.counts() == counts) pending.remove(row)
+        while (names.isNotEmpty() || pending.isNotEmpty()) {
+            if (names.isNotEmpty()) {
+                val row = names.keys.first()
+                val name = names.getValue(row)
+                db.withTransaction {
+                    db.capture(sheet.id)
+                    check(dao.rename(sheet.id, row.id, name) == 1)
+                    db.rows().touch(sheet.id, System.currentTimeMillis())
+                }
+                if (names[row] == name) names.remove(row)
+            } else {
+                val row = pending.first()
+                val counts = row.counts()
+                if (db.withTransaction { db.journal().pending(row.id) != null }) {
+                    row.confirmed = grades.recover(row.id)
+                }
+                row.confirmed = grades.save(row.confirmed, counts)
+                if (row.counts() == counts) pending.remove(row)
+            }
         }
     }
 
@@ -144,7 +197,10 @@ internal class EditorSession(
                 flush()
                 action()
                 retry = null
-                flush()
+                do {
+                    flush()
+                    sheet = db.withTransaction { checkNotNull(db.library().sheet(sheet.id)) }
+                } while (names.isNotEmpty() || pending.isNotEmpty())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -155,39 +211,16 @@ internal class EditorSession(
         }
     }
 
-    fun dismissError() {
-        if (pending.isEmpty()) {
+    val dismissError: () -> Unit = {
+        if (canDismiss) {
             failed = false
             retry = null
         }
     }
 
-    val canDismiss get() = pending.isEmpty()
+    val canDismiss get() = pending.isEmpty() && names.isEmpty()
 
     val repeatSave: () -> Unit = { execute(retry ?: {}) }
-
-    fun name(row: EditorRow?, value: String) = execute {
-        val name = value.trim()
-        require(name.length in 1..PERSON_LIMIT)
-        if (row == null) {
-            val id = db.withTransaction {
-                db.capture(sheet.id)
-                Library(db).addParticipant(sheet.id, name, dao.next(sheet.id))
-            }
-            val created = EditorRow(Entry(name, Grades(id, Counts())), null)
-            original = original + created
-            rows = rows + created
-            added = id
-        } else {
-            db.withTransaction {
-                db.capture(sheet.id)
-                check(dao.rename(sheet.id, row.id, name) == 1)
-                db.rows().touch(sheet.id, System.currentTimeMillis())
-            }
-            row.name = name
-        }
-        refresh()
-    }
 
     fun remove(ids: Set<Long>) = execute {
         val removed = original.filter { it.id in ids }

@@ -37,4 +37,31 @@ class CatalogTest {
         assertEquals(listOf(-2L, -1L), reordered(items, -1, -2))
         assertEquals(null, reordered(items, -1, 1))
     }
+
+    @Test
+    fun draggingCannotInsertAnUnknownItemOrMixSections() {
+        val list = listOf(Item(1, "A"), Item(2, "B"), Item(-2, "Table"))
+        assertEquals(null, reordered(list, 4, 1))
+        assertEquals(null, reordered(list, 1, -2))
+        assertEquals(listOf(2L, 1L), reordered(list, 2, 1))
+    }
+
+    @Test
+    fun folderActivityIsIndependentOfCreationOrder() {
+        val list = listOf(Item(1, "A", lastActivity = 100), Item(2, "B", lastActivity = 10))
+        assertEquals(list, Layout(true, Order.Updated, false).arrange(list))
+        assertEquals(list.reversed(), Layout(true, Order.Updated, true).arrange(list))
+        assertEquals(list.reversed(), Layout(true, Order.Created, false).arrange(list))
+    }
+
+    @Test
+    fun groupingFollowsSelectedTimestamp() {
+        val cards = listOf(1L, 2L).map { id ->
+            val sheet = ru.dram.tabel.nativeapp.storage.Sheet("Sheet", createdAt = 0, updatedAt = id * 172800000)
+            Item(-id, sheet.name, card = CardData(sheet, emptyList(), 0))
+        }
+        assertEquals(2, groupDays(cards, Order.Updated).size)
+        assertEquals(1, groupDays(cards, Order.Created).size)
+        assertEquals(mapOf("" to cards), groupDays(cards, Order.Manual))
+    }
 }

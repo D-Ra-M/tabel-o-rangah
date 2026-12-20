@@ -1,6 +1,8 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,19 +38,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 internal class EditorUi {
     var portrait by mutableStateOf<EditorRow?>(null)
     var selecting by mutableStateOf(false)
     var selection by mutableStateOf(emptySet<Long>())
     var removing by mutableStateOf(emptySet<Long>())
+    var title by mutableStateOf(false)
     var naming by mutableStateOf(false)
     var target by mutableStateOf<EditorRow?>(null)
     var query by mutableStateOf<String?>(null)
     var full by mutableStateOf(false)
+
+    fun backAction(
+        session: EditorSession,
+        ime: Boolean,
+        hide: () -> Unit,
+        close: () -> Unit,
+    ): () -> Unit {
+        return {
+            when {
+                ime || session.activeRow != null -> hide()
+                selecting -> cancelSelection()
+                query != null -> query = null
+                full -> full = false
+                !session.busy && !session.failed -> close()
+            }
+        }
+    }
 
     fun toggle(id: Long) {
         selection = if (id in selection) selection - id else selection + id
@@ -75,28 +100,28 @@ internal fun EditorScreen(session: EditorSession, close: () -> Unit) {
     val ui = remember(session) { EditorUi() }
     val manager = LocalFocusManager.current
     val ime = WindowInsets.isImeVisible
+    val scroll = remember(session, ui.query != null, ui.full) { TitleScroll() }
     val hide = {
         manager.clearFocus()
         session.editing = false
         session.refresh()
     }
-    val back = {
-        when {
-            ime -> hide()
-            ui.selecting -> ui.cancelSelection()
-            ui.query != null -> ui.query = null
-            ui.full -> ui.full = false
-            !session.busy && !session.failed -> close()
-        }
-    }
+    val back = ui.backAction(session, ime, hide, close)
     BackHandler { back() }
     var wasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(ime) {
         if (wasVisible && !ime) hide()
         wasVisible = ime
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 10.dp)) {
-        EditorHeading(ui, session, back)
+    Column(
+        Modifier.fillMaxSize().nestedScroll(scroll).pointerInput(manager) {
+            detectTapGestures { manager.clearFocus() }
+        }.safeDrawingPadding().imePadding().padding(horizontal = 10.dp)
+    ) {
+        if (!ui.full && ui.query == null && !ime) {
+            scroll.Title { TableSummary(session, ui) }
+        }
+        EditorHeading(ui, session, back, scroll.collapsed || ime || ui.query != null)
         Participants(session, ui, Modifier.weight(1f))
         when {
             ime -> Action(hide, Icons.Default.KeyboardArrowDown, secondary = true) { Text("Свернуть клавиатуру") }
@@ -105,6 +130,7 @@ internal fun EditorScreen(session: EditorSession, close: () -> Unit) {
         }
     }
     PhotoPicker(session, ui)
+    if (ui.title) SheetTitle(session) { ui.title = false }
     if (ui.naming) NameParticipant(session, ui)
     if (ui.removing.isNotEmpty()) ConfirmRemoval(session, ui)
 }
@@ -158,7 +184,7 @@ private fun EditorStatus(session: EditorSession) {
         Text("Изменения не сохранены. Проверьте файл и свободное место.", color = MaterialTheme.colorScheme.error)
         Row {
             InlineAction(session.repeatSave, icon = R.drawable.ic_restore) { Text("Повторить") }
-            if (session.canDismiss) InlineAction(session::dismissError, icon = R.drawable.ic_close) { Text("Отмена") }
+            if (session.canDismiss) InlineAction(session.dismissError, icon = R.drawable.ic_close) { Text("Отмена") }
         }
     } else {
         Text(
@@ -279,11 +305,39 @@ private fun ConfirmRemoval(session: EditorSession, ui: EditorUi) {
 }
 
 @Composable
-private fun EditorHeading(ui: EditorUi, session: EditorSession, back: () -> Unit) {
+private fun TableSummary(session: EditorSession, ui: EditorUi) {
+    val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+    val sheet = session.sheet
+    Column(
+        Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            sheet.name,
+            Modifier.clip(MaterialTheme.shapes.medium).clickable { ui.title = true }.padding(8.dp),
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 2
+        )
+        Text(
+            "Создано ${format.format(sheet.createdAt)} · Изменено ${format.format(sheet.updatedAt)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun EditorHeading(ui: EditorUi, session: EditorSession, back: () -> Unit, compact: Boolean) {
     if (!ui.full) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Glyph(R.drawable.ic_back, "Назад") }
-            Text(session.sheet.name, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (compact) session.sheet.name else "",
+                Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                    .clickable(enabled = compact) { ui.title = true }.padding(6.dp),
+                maxLines = 2,
+                style = MaterialTheme.typography.titleLarge
+            )
             IconButton(onClick = { ui.query = if (ui.query == null) "" else null }) {
                 Glyph(R.drawable.ic_search, "Поиск")
             }
@@ -297,4 +351,24 @@ private fun EditorHeading(ui: EditorUi, session: EditorSession, back: () -> Unit
             placeholder = { Text("Имя участника") }
         )
     }
+}
+
+@Composable
+private fun SheetTitle(session: EditorSession, close: () -> Unit) {
+    var title by remember { mutableStateOf(session.sheet.name) }
+    SheetPanel(
+        onDismissRequest = close,
+        title = { Text("Название таблицы") },
+        text = { FormField(title, { if (it.length <= NAME_LIMIT) title = it }) },
+        confirmButton = {
+            FormButton(
+                enabled = title.isNotBlank() && !session.busy && !session.failed,
+                onClick = {
+                    session.renameSheet(title)
+                    close()
+                }
+            ) { Text("Сохранить") }
+        },
+        dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
+    )
 }

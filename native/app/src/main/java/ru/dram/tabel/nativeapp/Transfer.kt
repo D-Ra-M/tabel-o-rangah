@@ -23,7 +23,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
-private val keys = listOf("viewTab", "sortTab") +
+private val keys = listOf("viewTab", "sortTab", "ungroup") +
     listOf("sort", "grid", "reverse").flatMap { listOf(it + "true", it + "false") }
 
 private fun JSONObject.number(key: String) = get(key).toString().toLong()
@@ -41,7 +41,14 @@ internal class Transfer(
         val records = Records(key)
         val prefs = context.catalog.data.first()
         val settings = JSONObject().put("theme", Appearance.read(context.settings.data.first()[themeKey]).name)
-        keys.forEach { settings.put(it, prefs.value(it)) }
+        keys.forEach {
+            val value = when (it) {
+                "sorttrue" -> prefs.layout(true).order.ordinal
+                "gridtrue" -> if (prefs.layout(true).grid) 1 else 0
+                else -> prefs.value(it)
+            }
+            settings.put(it, value)
+        }
         val files = PrivateFiles(context)
         db.withTransaction {
             val demo = db.rows().example()?.folderId
@@ -127,10 +134,7 @@ internal class Transfer(
         val records = Records(key)
         val settings = root.getJSONObject("settings")
         val theme = Appearance.valueOf(settings.getString("theme"))
-        val prefs = keys.associateWith { key ->
-            val limit = if (key in listOf("sorttrue", "sortfalse")) Order.entries.lastIndex else 1
-            settings.number(key).also { require(it in 0L..limit.toLong()) }.toInt()
-        }
+        val prefs = displaySettings(settings)
         Importer(context, db).atomic {
             val demo = db.rows().example()?.folderId
             require(db.versions().sheets().isEmpty() && db.catalogRows().tree().all { it.id == demo })
@@ -164,4 +168,10 @@ internal class Transfer(
             context.settings.edit { it[themeKey] = theme.name }
         }.isSuccess
     }
+}
+
+private fun displaySettings(settings: JSONObject) = keys.associateWith { key ->
+    val limit = if (key in listOf("sorttrue", "sortfalse")) Order.entries.lastIndex else 1
+    if (key == "ungroup") return@associateWith settings.optInt(key, 0).coerceIn(0, 1)
+    settings.number(key).also { require(it in 0L..limit.toLong()) }.toInt()
 }

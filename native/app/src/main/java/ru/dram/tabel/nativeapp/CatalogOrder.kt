@@ -28,7 +28,7 @@ internal fun totals(tree: List<Folder>, parents: List<Long>): Map<Long, String> 
 }
 
 internal enum class Order(val label: String) {
-    Updated("По изменению"), Created("По созданию"), Name("По названию"), Manual("Вручную")
+    Updated("По изменению"), Created("По созданию"), Name("По названию"), Manual("")
 }
 
 internal data class Item(
@@ -36,13 +36,14 @@ internal data class Item(
     val name: String,
     val folder: Folder? = null,
     val card: CardData? = null,
+    val lastActivity: Long? = null,
 )
 
 internal data class Layout(val grid: Boolean, val order: Order, val reverse: Boolean) {
     fun arrange(items: List<Item>): List<Item> {
         val sorted = when (order) {
             Order.Name -> items.sortedBy { it.name.lowercase() }
-            Order.Updated -> items.sortedByDescending { it.card?.sheet?.updatedAt }
+            Order.Updated -> items.sortedByDescending { it.card?.sheet?.updatedAt ?: it.lastActivity ?: it.id }
             Order.Created -> items.sortedByDescending { it.card?.sheet?.createdAt ?: it.id }
             Order.Manual -> items
         }
@@ -70,7 +71,7 @@ internal fun androidx.datastore.preferences.core.Preferences.layout(folder: Bool
     val order = Order.entries[value("sort$folder")]
     return Layout(
         (this[intPreferencesKey("grid$folder")] ?: if (folder) 1 else 0) == 1,
-        if (folder && order == Order.Updated) Order.Created else order,
+        if (folder && this[intPreferencesKey("sorttrue")] == null) Order.Created else order,
         value("reverse$folder") == 1,
     )
 }
@@ -78,7 +79,7 @@ internal fun androidx.datastore.preferences.core.Preferences.layout(folder: Bool
 internal fun reordered(items: List<Item>, id: Long, target: Long): List<Long>? {
     val ids = items.map { it.id }.filter { (it > 0) == (id > 0) }.toMutableList()
     val index = ids.indexOf(target)
-    if (index < 0 || target == id) return null
+    if (index < 0 || id !in ids || target == id) return null
     ids.remove(id)
     ids.add(index, id)
     return ids

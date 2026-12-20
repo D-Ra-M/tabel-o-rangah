@@ -134,7 +134,7 @@ private fun Label(item: Item, page: Directory, grid: Boolean, modifier: Modifier
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout, handle: @Composable () -> Unit) {
+internal fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout) {
     val page = model.directory
     val folder = item.folder
     val selected = item.id in ui.selected
@@ -142,8 +142,11 @@ internal fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout, 
         ui.target = item
         ui.popup = Popup.Actions
     }
-    val tap = Modifier.fillMaxWidth().combinedClickable(
-        onLongClick = { ui.toggle(item.id) },
+    val presses = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val tap = Modifier.fillMaxWidth().pressFeedback(presses).combinedClickable(
+        interactionSource = presses,
+        indication = androidx.compose.foundation.LocalIndication.current,
+        onLongClick = if (page.bin || !ui.query.isNullOrBlank()) ({ ui.toggle(item.id) }) else null,
         onClick = {
             when {
                 ui.selected.isNotEmpty() -> ui.toggle(item.id)
@@ -164,7 +167,6 @@ internal fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout, 
         Column(tap.padding(if (small) 2.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (layout.grid) EntryArt(item, page, true)
             EntryCaption(item, page, layout.grid, ui, actions)
-            handle()
         }
     }
 }
@@ -178,14 +180,35 @@ private fun EntryArt(item: Item, page: Directory, grid: Boolean) {
 @Composable
 private fun EntryCaption(item: Item, page: Directory, grid: Boolean, ui: Browser, actions: () -> Unit) {
     val small = item.folder != null && grid
+    if (small) {
+        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+            Text(
+                item.name,
+                Modifier.padding(horizontal = 14.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp
+            )
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                if (item.id in ui.selected) {
+                    Glyph(R.drawable.ic_check, "Выбрано", Modifier.size(16.dp))
+                } else if (ui.selected.isEmpty()) {
+                    IconButton(actions, Modifier.size(20.dp, 44.dp)) {
+                        Glyph(R.drawable.ic_more, "Действия ${item.name}", Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (!grid) EntryArt(item, page, false)
         Label(item, page, grid, Modifier.weight(1f).padding(start = if (grid) 3.dp else 12.dp))
         if (item.id in ui.selected) {
             Glyph(R.drawable.ic_check, "Выбрано")
         } else if (ui.selected.isEmpty()) {
-            IconButton(actions, Modifier.size(if (small) 25.dp else 34.dp, 48.dp)) {
-                Glyph(R.drawable.ic_more, "Действия ${item.name}", Modifier.size(if (small) 17.dp else 21.dp))
+            IconButton(actions, Modifier.size(34.dp, 48.dp)) {
+                Glyph(R.drawable.ic_more, "Действия ${item.name}", Modifier.size(21.dp))
             }
         }
     }

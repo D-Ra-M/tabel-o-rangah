@@ -49,6 +49,26 @@ class EditorStorageTest {
     }
 
     @Test
+    fun inlineNameAndGradeSurviveTogether() = runBlocking {
+        val session = editor(1)
+        val row = session.rows.single()
+        session.focus(row.id, -1, true)
+        assertEquals(row.id, session.activeRow)
+        session.input(row, 0, "35")
+        session.name(row, "  Ирина  ")
+        session.focus(row.id, -1, false)
+        session.waitSaved()
+        session.renameSheet("Группа")
+        session.waitSaved()
+        val sheet = checkNotNull(db.library().sheet(session.sheet.id))
+        assertEquals("Группа", sheet.name)
+        val restored = EditorSession(context, db, sheet, this)
+        restored.load()
+        assertEquals("Ирина", restored.rows.single().name)
+        assertEquals("35", restored.rows.single().cells.first())
+    }
+
+    @Test
     fun rapidInputSurvivesReopeningLargeTable() = runBlocking {
         val session = editor(1000)
         session.editing = true

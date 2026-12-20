@@ -61,17 +61,22 @@ internal fun Hero(page: Directory, ui: Browser) {
 }
 
 @Composable
-internal fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: () -> Unit, menu: () -> Unit) {
+internal fun Header(
+    model: CatalogModel,
+    ui: Browser,
+    navigate: (() -> Unit)?,
+    menu: () -> Unit,
+    compact: Boolean,
+) {
     val page = model.directory
-    Hero(page, ui)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = menu) { Glyph(R.drawable.ic_menu, "Меню") }
-        if (LocalConfiguration.current.screenHeightDp < 470 && ui.query == null) {
+        if ((compact || LocalConfiguration.current.screenHeightDp < 470) && ui.query == null) {
             Text(page.title, Modifier.weight(1f), maxLines = 1)
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (back) IconButton(onClick = navigate) { Glyph(R.drawable.ic_back, "Назад") }
+        if (navigate != null) IconButton(onClick = navigate) { Glyph(R.drawable.ic_back, "Назад") }
         if (!page.bin) IconButton(onClick = { ui.name(true) }) { Glyph(R.drawable.ic_new_folder, "Создать папку") }
         IconButton(onClick = { ui.query = if (ui.query == null) "" else null }) {
             Glyph(R.drawable.ic_search, "Поиск")
@@ -90,10 +95,14 @@ internal fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: (
 
 @Composable
 internal fun CreateButton(model: CatalogModel, ui: Browser) {
+    val presses = androidx.compose.runtime.remember {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
         Button(
             { ui.name(false) },
-            Modifier.height(55.dp),
+            Modifier.height(55.dp).pressFeedback(presses),
+            interactionSource = presses,
             enabled = !model.busy,
             shape = RoundedCornerShape(23.dp)
         ) {

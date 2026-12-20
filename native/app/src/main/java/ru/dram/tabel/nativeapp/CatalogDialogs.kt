@@ -61,6 +61,8 @@ internal class Browser {
     var folder by mutableStateOf(false)
     var query by mutableStateOf<String?>(null)
 
+    fun canGoBack(page: Directory) = page.folder != null || page.bin || selected.isNotEmpty() || query != null
+
     fun clear() {
         selected = emptySet()
         popup = null
@@ -207,14 +209,7 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
                         Choice(name, current.grid == (index == 1)) { model.setting("grid$folder", index) }
                     }
                 } else {
-                    Order.entries.filterNot { folder && it == Order.Updated }.forEach { order ->
-                        Choice(order.label, current.order == order) { model.setting("sort$folder", order.ordinal) }
-                    }
-                    if (current.order != Order.Manual) {
-                        Choice("Обратный порядок", current.reverse) {
-                            model.setting("reverse$folder", if (current.reverse) 0 else 1)
-                        }
-                    }
+                    SortOptions(folder, current, prefs, model)
                 }
             }
         }
@@ -222,7 +217,31 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
+private fun SortOptions(folder: Boolean, current: Layout, prefs: Preferences, model: CatalogModel) {
+    Order.entries.filterNot { it == Order.Manual }.forEach { order ->
+        val active = current.order == order
+        val direction = when {
+            order == Order.Name -> if (current.reverse) "Я → А" else "А → Я"
+            current.reverse -> "Старые ↑"
+            else -> "Новые ↓"
+        }
+        val toggle: @Composable () -> Unit = {
+            androidx.compose.material3.TextButton(
+                onClick = { model.setting("reverse$folder", if (current.reverse) 0 else 1) }
+            ) { Text(direction) }
+        }
+        Choice(order.label, active, if (active) toggle else null) {
+            model.setting("sort$folder", order.ordinal)
+        }
+    }
+    if (!folder && current.order in listOf(Order.Created, Order.Updated)) {
+        val grouped = prefs.value("ungroup") == 0
+        Choice("Группировать по дням", grouped) { model.setting("ungroup", if (grouped) 1 else 0) }
+    }
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, end: (@Composable () -> Unit)? = null, click: () -> Unit) {
     Surface(
         onClick = click,
         shape = MaterialTheme.shapes.medium,
@@ -243,6 +262,7 @@ private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            end?.invoke()
         }
     }
 }

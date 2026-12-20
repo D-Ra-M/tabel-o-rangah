@@ -29,6 +29,7 @@ internal data class Directory(
     val bin: Boolean = false,
     val editor: EditorSession? = null,
     val locks: List<Folder> = emptyList(),
+    val activity: Map<Long, Long> = emptyMap(),
 ) {
     val title get() = if (bin) "Корзина" else sheet?.name ?: folder?.name ?: "Главная"
 }
@@ -111,7 +112,9 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             tree,
             totals(tree, index.parents()),
             bin,
-            locks = all.filter { it.id in locked }
+            locks = all.filter { it.id in locked },
+            activity = index.activity().filter { it.folderId !in hidden && it.folderId !in closed }
+                .associate { it.folderId to it.latest }
         )
     }
 
@@ -161,6 +164,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             }
             read(directory.folder?.id)
         }
+        setting("sort${ids.first() > 0}", Order.Manual.ordinal)
     }
 
     fun show(sheet: Sheet) = runTask {
@@ -174,8 +178,15 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         val parent = directory.folder?.id
         directory = db.withTransaction {
             when {
-                folder && id == null -> dao.add(Folder(name, parent, color))
-                id == null -> library.createSheet(name, parent)
+                folder && id == null -> {
+                    val first = directory.folders.minOfOrNull { it.position } ?: 1L
+                    dao.add(Folder(name, parent, color, position = first - 1))
+                }
+                id == null -> {
+                    val first = directory.cards.minOfOrNull { it.sheet.position } ?: 1L
+                    val created = library.createSheet(name, parent)
+                    dao.update(checkNotNull(dao.sheet(created)).copy(position = first - 1))
+                }
                 folder -> dao.update(checkNotNull(dao.folder(id)).copy(name = name, color = color))
                 else -> dao.update(checkNotNull(dao.sheet(id)).copy(name = name))
             }

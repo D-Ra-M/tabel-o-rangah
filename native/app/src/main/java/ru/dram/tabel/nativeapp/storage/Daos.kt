@@ -38,6 +38,8 @@ interface LibraryDao {
     fun purgeFolders(cutoff: Long): Int
 }
 
+data class FolderActivity(val folderId: Long, val latest: Long)
+
 @Dao
 interface EntryDao {
     @Query(
@@ -53,6 +55,12 @@ interface EntryDao {
 
     @Query("SELECT folderId FROM sheets WHERE deletedAt IS NULL AND folderId IS NOT NULL AND demoKey IS NULL")
     fun parents(): List<Long>
+
+    @Query(
+        "SELECT folderId, MAX(updatedAt) AS latest FROM sheets WHERE deletedAt IS NULL " +
+            "AND folderId IS NOT NULL AND demoKey IS NULL GROUP BY folderId"
+    )
+    fun activity(): List<FolderActivity>
 
     @Query("SELECT COUNT(*) FROM participants WHERE sheetId=:sheet")
     fun size(sheet: Long): Int
