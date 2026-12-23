@@ -1,0 +1,27 @@
+name: Publish release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the signed APK and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Certificate of 1.0. Another key would make updates over 1.0 impossible.
+          SIGNER: 7f17b999dc34d021765639cd8d63be73f33aa84adf9b6ae9def1c4068e0dbe9a
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^versionName=//p' native/version.properties)
+          code=$(sed -n 's/^versionCode=//p' native/version.properties)
+          apk="downloads/Tabel-$version.apk"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" | grep -F "certificate SHA-256 digest: $SIGNER"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='ru.dram.tabel.nativeapp.video' versionCode='$code' versionName='$version'"
+          gh release create "v$version" "$apk" --target "$GITHUB_SHA" --title "Табель о рангах $version" --notes-file native/RELEASE.md --latest

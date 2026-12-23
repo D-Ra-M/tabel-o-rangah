@@ -6,7 +6,7 @@ import re
 
 base = Path(__file__).resolve().parents[1]
 props = dict(line.split('=', 1) for line in (base/'version.properties').read_text().splitlines())
-assert props['versionName'] == '1.0'
+assert props['versionName'] == '1.0.1'
 
 
 def manifest(path):
