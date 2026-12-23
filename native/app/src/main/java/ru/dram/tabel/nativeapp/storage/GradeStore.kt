@@ -2,43 +2,9 @@ package ru.dram.tabel.nativeapp.storage
 
 import androidx.room.withTransaction
 
-data class Example(val player: Grades, val peers: List<Pair<String, Counts>>)
-
 class GradeStore(private val db: TabelDatabase) {
     private val rows = db.rows()
     private val journal = db.journal()
-
-    suspend fun exampleFolder(): Long = db.withTransaction {
-        val catalog = db.library()
-        val sheet = rows.example() ?: requireNotNull(catalog.sheet(createExample()))
-        sheet.folderId ?: catalog.add(Folder("Учебные таблицы")).also {
-            catalog.update(sheet.copy(folderId = it))
-        }
-    }
-
-    suspend fun openExample(): Example {
-        val people = db.withTransaction {
-            val sheetId = rows.example()?.id ?: createExample()
-            rows.rows(sheetId).map { it.name to rows.grades(it.id) }
-        }
-        val player = recover(people.first().second.participantId)
-        return Example(player, people.drop(1).map { it.first to it.second.counts })
-    }
-
-    private fun createExample(): Long {
-        val sheetId = db.library().add(Sheet("Пример рейтинга", demoKey = "rating"))
-        val people = listOf(
-            "Вы" to Counts(),
-            "Анна" to Counts(five = 1, four = 1),
-            "Самир" to Counts(five = 1),
-            "Вера" to Counts(four = 1),
-        )
-        people.forEachIndexed { index, (name, counts) ->
-            val row = rows.add(Participant(sheetId, name, index.toLong()))
-            rows.add(Grades(row, counts))
-        }
-        return sheetId
-    }
 
     // Commit the intent independently so a killed process can replay an unfinished write.
     suspend fun save(previous: Grades, next: Counts): Grades {

@@ -10,9 +10,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.GradeStore
 import ru.dram.tabel.nativeapp.storage.SecureDatabase
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import ru.dram.tabel.nativeapp.storage.samplePlayer
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -38,21 +40,20 @@ class SecurityTest {
     @Test
     fun migrateAndReopenEncryptedDatabase() = runBlocking {
         val plain = Room.databaseBuilder(context, TabelDatabase::class.java, name).build()
-        val grades = GradeStore(plain)
-        val old = grades.openExample().player
-        val changed = grades.save(old, Counts(four = 7))
+        val old = plain.samplePlayer()
+        val changed = GradeStore(plain).save(old, Counts(four = 7))
         plain.close()
         val vault = open()
         assertFalse(context.getDatabasePath(name).exists())
-        assertEquals(changed, GradeStore(vault).openExample().player)
+        assertEquals(changed, vault.samplePlayer())
         assertEquals(old.counts, vault.journal().latest(old.participantId)?.counts)
         vault.verifyIntegrity()
         vault.close()
         val contents = target.readBytes().decodeToString()
         assertFalse(contents.startsWith("SQLite format"))
-        assertFalse(contents.contains("Пример рейтинга"))
+        assertFalse(contents.contains("Тестовая таблица"))
         val again = open()
-        assertEquals(changed, GradeStore(again).openExample().player)
+        assertEquals(changed, again.samplePlayer())
         again.close()
     }
 
@@ -69,7 +70,7 @@ class SecurityTest {
     @Test
     fun missingDeviceKeyDoesNotResetTheDatabase() = runBlocking {
         val db = open()
-        GradeStore(db).openExample()
+        db.samplePlayer()
         db.close()
         val before = target.readBytes()
         assertTrue(keys.present())
@@ -100,7 +101,7 @@ class SecurityTest {
     @Test
     fun recoveryAndRetryDelaySurviveReopen() = runBlocking {
         val db = open()
-        val id = GradeStore(db).exampleFolder()
+        val id = db.library().add(Folder("Класс"))
         val lock = FolderProtection(db, id)
         val password = UUID.randomUUID().toString()
         val code = lock.enable(password, false)

@@ -1,13 +1,12 @@
 package ru.dram.tabel.nativeapp.security
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import org.junit.Rule
@@ -18,49 +17,73 @@ class LockScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun click(label: String) {
+    private val name = "Lock ${System.nanoTime()}"
+    private val menu = hasContentDescription("Действия $name")
+    private val folder = hasText(name) and hasClickAction()
+    private val inside = hasContentDescription("На главную")
+
+    private fun await(node: SemanticsMatcher, present: Boolean = true) {
         compose.waitUntil(timeoutMillis = 30_000) {
-            compose.onAllNodes(hasText(label)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(node).fetchSemanticsNodes().isNotEmpty() == present
         }
-        compose.onNodeWithText(label).performScrollTo().performClick()
     }
 
-    private fun enter(index: Int) {
-        compose.onAllNodes(hasSetTextAction())[index].performTextInput("test-only")
+    private fun tap(node: SemanticsMatcher) {
+        await(node)
+        compose.onNode(node).performClick()
+    }
+
+    private fun click(label: String) = tap(hasText(label) and hasClickAction())
+
+    private fun enter(text: String, index: Int = 0) {
+        await(hasSetTextAction())
+        compose.onAllNodes(hasSetTextAction())[index].performTextInput(text)
+    }
+
+    private fun expectLocked() {
+        tap(folder)
+        await(hasText("Открыть") and hasClickAction())
+        compose.onNode(inside).assertDoesNotExist()
     }
 
     @Test
-    fun cancelAndUnlockWithPassword() {
-        compose.waitUntil(timeoutMillis = 20_000) {
-            compose.onAllNodes(hasContentDescription("Действия")).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithContentDescription("Действия").performClick()
-        click("Пример и тема")
-        click("Открыть рейтинг")
-        click("Закрыть")
-        click("Защитить папку")
-        enter(0)
-        enter(1)
+    fun lockedFolderNeedsPasswordAgainAfterBackground() {
+        tap(hasContentDescription("Создать папку"))
+        enter(name)
+        click("Сохранить")
+        tap(menu)
+        click("Установить пароль")
+        enter("test-only")
+        enter("test-only", 1)
         click("Установить пароль")
         click("Код сохранён")
-        click("Открыть рейтинг")
+
+        expectLocked()
         click("Отмена")
-        compose.onNodeWithText("Пример рейтинга").assertDoesNotExist()
-        click("Открыть рейтинг")
-        enter(0)
+        compose.onNode(inside).assertDoesNotExist()
+
+        expectLocked()
+        enter("incorrect")
         click("Открыть")
-        compose.waitUntil(timeoutMillis = 30_000) {
-            compose.onAllNodes(hasText("Закрыть")).fetchSemanticsNodes().isNotEmpty()
-        }
+        await(hasText("Неверный пароль, PIN или ключ"))
+        compose.onNode(inside).assertDoesNotExist()
+        enter("test-only")
+        click("Открыть")
+        await(inside)
+
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        click("Открыть рейтинг")
-        compose.onNodeWithText("Пример рейтинга").assertDoesNotExist()
+        await(inside, present = false)
+        expectLocked()
         click("Отмена")
-        click("Снять пароль папки")
-        enter(0)
-        compose.onAllNodes(hasText("Снять пароль"))[1].performScrollTo().performClick()
-        click("Открыть рейтинг")
-        click("Закрыть")
+
+        tap(menu)
+        click("Пароль")
+        click("Снять пароль")
+        enter("test-only")
+        click("Снять пароль")
+        await(hasSetTextAction(), present = false)
+        tap(folder)
+        await(inside)
     }
 }

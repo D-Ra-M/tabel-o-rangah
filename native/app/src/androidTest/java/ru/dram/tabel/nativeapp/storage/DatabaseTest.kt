@@ -83,7 +83,7 @@ class DatabaseTest {
         val wanted = Counts(five = 5, late = 2)
         withDatabase { db ->
             val store = GradeStore(db)
-            val player = store.openExample().player
+            val player = db.samplePlayer()
             val sql = db.openHelper.writableDatabase
             sql.execSQL(
                 "CREATE TRIGGER reject_update BEFORE UPDATE ON grades " +
@@ -97,7 +97,7 @@ class DatabaseTest {
             sql.execSQL("DROP TRIGGER reject_update")
         }
         withDatabase { db ->
-            val current = GradeStore(db).openExample().player
+            val current = db.samplePlayer()
             assertEquals(wanted, current.counts)
             assertEquals(1L, current.revision)
             assertEquals(current, GradeStore(db).recover(current.participantId))
@@ -110,7 +110,7 @@ class DatabaseTest {
     fun concurrentWritersCannotOverwriteTheSameRevision() = runBlocking {
         withDatabase { db ->
             val store = GradeStore(db)
-            val player = store.openExample().player
+            val player = db.samplePlayer()
             val results = (1..2).map { value ->
                 async { runCatching { store.save(player, Counts(four = value)) } }
             }.awaitAll()

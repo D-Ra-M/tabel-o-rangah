@@ -1,19 +1,5 @@
 <resources>
     <string name="app_name">Табель о рангах</string>
-    <string name="demo">Пример рейтинга</string>
-    <string name="loading">Загрузка…</string>
-    <string name="saving">Сохранение…</string>
-    <string name="saved">Сохранено на телефоне</string>
-    <string name="save_error">Ошибка хранилища · Повторить</string>
-    <string name="close">Закрыть</string>
-    <string name="you">Вы</string>
-    <string name="summary">Оценок %1$d · Баллы %2$d</string>
-    <string name="place">№ %1$d</string>
-    <string name="reset">Сбросить</string>
-    <string name="late">Опозд.</string>
-    <string name="absent">Пропуск</string>
-    <string name="add_mark">Добавить %1$s, сейчас %2$d</string>
-    <string name="demo_help">Нажмите на оценку, чтобы добавить её себе. Опоздание снимает 1 балл, пропуск — 2. Изменения сохраняются на телефоне.</string>
     <string name="appearance">Оформление</string>
     <string name="system">Как на телефоне</string>
     <string name="light">Светлая</string>

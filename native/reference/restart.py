@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import time
 from xml.etree import ElementTree
 
 APP = os.environ['TABEL_APP_ID']
@@ -30,24 +31,6 @@ def tap(node):
     adb('shell', 'input', 'tap', str((x + right) // 2), str((y + bottom) // 2))
 
 
-tap(wait_for(**{"content-desc": "Действия"}))
-tap(wait_for(text="Пример и тема"))
-tap(wait_for(text='Открыть рейтинг'))
-wait_for(text='Сохранено на телефоне')
-tap(wait_for(**{'content-desc': 'Добавить 5, сейчас 0'}))
-wait_for(text='Оценок 1 · Баллы 10')
-wait_for(text='Сохранено на телефоне')
-adb('shell', 'am', 'force-stop', APP)
-adb('shell', 'am', 'start', '-W', '-n', APP + '/ru.dram.tabel.nativeapp.MainActivity')
-tap(wait_for(**{"content-desc": "Действия"}))
-tap(wait_for(text="Пример и тема"))
-tap(wait_for(text='Открыть рейтинг'))
-wait_for(text='Сохранено на телефоне')
-wait_for(text='Оценок 1 · Баллы 10')
-Path('app/build/reports/screens/ranking.png').write_bytes(adb('exec-out', 'screencap', '-p'))
-print('PASS confirmed grades survived force-stop and restart')
-
-
 def restart():
     adb('shell', 'am', 'force-stop', APP)
     adb('shell', 'am', 'start', '-W', '-n', APP + '/ru.dram.tabel.nativeapp.MainActivity')
@@ -69,14 +52,14 @@ tap(wait_for(text='Group'))
 wait_for(**{'content-desc': 'Назад'})
 create('Создать', 'Math')
 tap(wait_for(text='Math'))
-create('Добавить строку', 'Anna')
+create('Добавить', 'Anna')
 tap(wait_for(**{'content-desc': 'Оценка 5, Anna'}))
 adb('shell', 'input', 'text', '12')
 wait_for(text='Баллы 120')
 tap(wait_for(**{'content-desc': 'Оценка 4, Anna'}))
 adb('shell', 'input', 'text', '3')
 wait_for(text='Баллы 144')
-wait_for(text='Сохранено на телефоне')
+time.sleep(3)
 adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')
 wait_for(text='Оценок 15')
 Path('app/build/reports/screens/editor.png').write_bytes(adb('exec-out', 'screencap', '-p'))
@@ -115,7 +98,7 @@ try:
                 tap(folder)
     else:
         raise AssertionError('Document unavailable in picker')
-    wait_for(text='Сохранено на телефоне')
+    time.sleep(3)
     restart()
     tap(wait_for(text='Group'))
     tap(wait_for(text='Math'))
@@ -123,7 +106,7 @@ try:
     Path("app/build/reports/screens/loaded.png").write_bytes(adb("exec-out", "screencap", "-p"))
     wait_for(text='Заменить фото')
     tap(wait_for(text='Убрать фото'))
-    wait_for(text='Сохранено на телефоне')
+    time.sleep(3)
     print('PASS portrait selected through DocumentsUI and retained after restart')
 finally:
     Path('app/build/reports/screens/portrait.png').write_bytes(adb('exec-out','screencap','-p'))
@@ -132,7 +115,9 @@ finally:
 
 restart()
 tap(wait_for(**{"content-desc": "Действия"}))
-tap(wait_for(text="Сортировка"))
+sorting = wait_for(text="Сортировка")
+Path('app/build/reports/screens/actions.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+tap(sorting)
 wait_for(text="Папки")
 Path('app/build/reports/screens/sort.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 tap(wait_for(text="Готово"))
