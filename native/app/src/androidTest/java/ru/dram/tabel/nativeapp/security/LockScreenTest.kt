@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -29,6 +30,7 @@ class LockScreenTest {
     private val name = "T${System.nanoTime() % 10_000}"
     private val menu = hasContentDescription("Действия $name")
     private val folder = hasText(name) and hasClickAction()
+    private val secret = hasSetTextAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
     private val inside = hasContentDescription("На главную")
 
     // The closed drawer stays in the tree with its own search field and folder list.
@@ -58,9 +60,16 @@ class LockScreenTest {
 
     private fun click(label: String) = tap(hasText(label) and hasClickAction())
 
-    private fun enter(text: String, index: Int = 0) {
-        await(hasSetTextAction())
-        visible(hasSetTextAction())[index].performTextInput(text)
+    // On a small screen the keyboard covers part of the form, so wait for presence and scroll.
+    private fun exists(node: SemanticsMatcher, count: Int = 1) {
+        compose.waitUntil(timeoutMillis = 30_000) {
+            compose.onAllNodes(node).fetchSemanticsNodes().size >= count
+        }
+    }
+
+    private fun password(text: String, index: Int = 0) {
+        exists(secret, index + 1)
+        compose.onAllNodes(secret)[index].performScrollTo().performTextInput(text)
     }
 
     private fun shell(command: String) {
@@ -85,12 +94,13 @@ class LockScreenTest {
     @Test
     fun lockedFolderNeedsPasswordAgainAfterScreenOff() {
         tap(hasContentDescription("Создать папку"))
-        enter(name)
+        await(hasSetTextAction())
+        visible(hasSetTextAction()).first().performTextInput(name)
         click("Сохранить")
         tap(menu)
         click("Установить пароль")
-        enter("test-only")
-        enter("test-only", 1)
+        password("test-only")
+        password("test-only", 1)
         click("Установить пароль")
         click("Код сохранён")
 
@@ -99,11 +109,11 @@ class LockScreenTest {
         assertTrue(visible(inside).isEmpty())
 
         expectLocked()
-        enter("incorrect")
+        password("incorrect")
         click("Открыть")
-        await(hasText("Неверный пароль, PIN или ключ"))
+        exists(hasText("Неверный пароль, PIN или ключ"))
         assertTrue(visible(inside).isEmpty())
-        enter("test-only")
+        password("test-only")
         click("Открыть")
         await(inside)
 
@@ -115,9 +125,9 @@ class LockScreenTest {
         tap(menu)
         click("Пароль")
         click("Снять пароль")
-        enter("test-only")
+        password("test-only")
         click("Снять пароль")
-        await(hasSetTextAction(), present = false)
+        await(secret, present = false)
         tap(folder)
         await(inside)
     }
