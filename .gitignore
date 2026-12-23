@@ -10,3 +10,7 @@ playwright-report/
 *.idsig
 __pycache__/
 local.properties
+
+# Local build overrides and historical compatibility fixture
+/native/preview*.gradle
+/downloads/Tabel-3.7.apk

@@ -3,7 +3,11 @@ package ru.dram.tabel.nativeapp.storage
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteQuery
+import ru.dram.tabel.nativeapp.ranking.Mark
+import ru.dram.tabel.nativeapp.ranking.rankingBlanks
 
 @Dao
 interface LibraryDao {
@@ -38,8 +42,17 @@ interface LibraryDao {
     fun purgeFolders(cutoff: Long): Int
 }
 
+data class PreviewRow(val sheetId: Long, @androidx.room.Embedded val entry: Entry)
+
+data class SheetSize(val sheetId: Long, val total: Int)
+
+data class FolderActivity(val folderId: Long, val latest: Long)
+
 @Dao
 interface EntryDao {
+    @RawQuery
+    fun previews(query: SupportSQLiteQuery): List<PreviewRow>
+
     @Query(
         "SELECT d.participantId FROM drafts d JOIN participants p ON p.id=d.participantId WHERE p.sheetId=:sheet"
     )
@@ -54,8 +67,8 @@ interface EntryDao {
     @Query("SELECT folderId FROM sheets WHERE deletedAt IS NULL AND folderId IS NOT NULL AND demoKey IS NULL")
     fun parents(): List<Long>
 
-    @Query("SELECT COUNT(*) FROM participants WHERE sheetId=:sheet")
-    fun size(sheet: Long): Int
+    @Query("SELECT sheetId, COUNT(*) AS total FROM participants WHERE sheetId IN (:ids) GROUP BY sheetId")
+    fun sizes(ids: List<Long>): List<SheetSize>
 
     @Query("DELETE FROM folders WHERE id IN (:ids) AND deletedAt IS NOT NULL")
     fun eraseFolders(ids: List<Long>)
@@ -65,10 +78,23 @@ interface EntryDao {
 
     @Query(
         "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
-            "WHERE p.sheetId=:sheet ORDER BY (10*five+8*four+5*three-two-2*one-late-2*absent) DESC, " +
+            "WHERE p.sheetId=:sheet ORDER BY " +
+            "CASE WHEN length(trim(p.name,:blanks))=0 AND five+four+three+two+one+late+absent=0 " +
+            "THEN 1 ELSE 0 END, (:a*five+:b*four+:c*three+:d*two+:e*one+:f*late+:g*absent) DESC, " +
             "p.position, p.id LIMIT 3"
     )
-    fun leaders(sheet: Long): List<Entry>
+    @Suppress("LongParameterList")
+    fun leaders(
+        sheet: Long,
+        a: Int = Mark.Five.points,
+        b: Int = Mark.Four.points,
+        c: Int = Mark.Three.points,
+        d: Int = Mark.Two.points,
+        e: Int = Mark.One.points,
+        f: Int = Mark.Late.points,
+        g: Int = Mark.Absent.points,
+        blanks: String = rankingBlanks
+    ): List<Entry>
 
     @Query(
         "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
@@ -113,6 +139,24 @@ interface RowDao {
 
 @Dao
 interface JournalDao {
+    @Query(
+        "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
+            "WHERE p.sheetId=:sheet ORDER BY p.position, p.id LIMIT :limit OFFSET :offset"
+    )
+    fun page(sheet: Long, limit: Int, offset: Int): List<Entry>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM drafts d JOIN participants p ON p.id=d.participantId " +
+            "JOIN grades g ON g.participantId=p.id WHERE p.sheetId=:sheet AND d.baseRevision != g.revision)"
+    )
+    fun conflicts(sheet: Long): Boolean
+
+    @Query("SELECT * FROM drafts WHERE participantId IN (:ids)")
+    fun draftsForPage(ids: List<Long>): List<Draft>
+
+    @Query("SELECT * FROM photos WHERE participantId IN (:ids)")
+    fun photosForPage(ids: List<Long>): List<Photo>
+
     @Insert
     fun stage(draft: Draft)
 
@@ -132,9 +176,27 @@ interface JournalDao {
     fun expire(cutoff: Long)
 }
 
+@androidx.room.Entity(tableName = "extra_locks")
+data class ExtraLock(@androidx.room.PrimaryKey val target: Long, val keyRef: String)
+
 @Dao
 interface LockDao {
-    @Query("SELECT folderId FROM folder_locks")
+    @Query("SELECT keyRef FROM extra_locks WHERE target=:id")
+    fun extra(id: Long): String?
+
+    @Insert
+    fun insertExtra(lock: ExtraLock)
+
+    @Update
+    fun updateExtra(lock: ExtraLock)
+
+    @Query("DELETE FROM extra_locks WHERE target=:id")
+    fun deleteExtra(id: Long)
+
+    @Query("DELETE FROM extra_locks WHERE target < 0 AND -target NOT IN (SELECT id FROM sheets)")
+    fun cleanExtra()
+
+    @Query("SELECT folderId FROM folder_locks UNION ALL SELECT target FROM extra_locks WHERE target<0")
     fun ids(): List<Long>
 
     @Query("SELECT * FROM folder_locks WHERE folderId=:id")
@@ -152,6 +214,12 @@ interface LockDao {
 
 @Dao
 interface EditorDao {
+    @Query(
+        "SELECT folderId, MAX(updatedAt) AS latest FROM sheets WHERE deletedAt IS NULL " +
+            "AND folderId IS NOT NULL AND demoKey IS NULL GROUP BY folderId"
+    )
+    fun activity(): List<FolderActivity>
+
     @Query("SELECT fileKey FROM photos")
     fun referencedFiles(): List<String>
 
@@ -170,3 +238,5 @@ interface EditorDao {
     @Query("SELECT COALESCE(MAX(position), -1)+1 FROM participants WHERE sheetId=:sheet")
     fun next(sheet: Long): Long
 }
+
+fun EntryDao.size(sheet: Long): Int = sizes(listOf(sheet)).firstOrNull()?.total ?: 0

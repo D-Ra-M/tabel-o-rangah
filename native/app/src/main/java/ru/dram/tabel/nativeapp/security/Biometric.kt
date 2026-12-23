@@ -36,9 +36,30 @@ internal fun FragmentActivity.authenticate(alias: String, finish: (Boolean) -> U
         }
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("Открыть папку")
+        .setTitle("Подтвердите вход")
         .setAllowedAuthenticators(STRONG)
         .setNegativeButtonText("Отмена")
         .build()
     prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+}
+
+internal fun FragmentActivity.hasClassTwoOrBetter(): Boolean =
+    BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+        BiometricManager.BIOMETRIC_SUCCESS
+
+internal fun FragmentActivity.systemLogin(finish: (Boolean) -> Unit) {
+    val prompt = BiometricPrompt(
+        this,
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finish(false)
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finish(true)
+        }
+    )
+    prompt.authenticate(
+        BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Вход в Табель")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .setNegativeButtonText("Отмена")
+            .build()
+    )
 }

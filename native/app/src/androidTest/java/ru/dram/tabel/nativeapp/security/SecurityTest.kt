@@ -80,6 +80,24 @@ class SecurityTest {
     }
 
     @Test
+    fun changeKeepsRecoveryAndRequiresVerification() = runBlocking {
+        val db = open()
+        val protection = FolderProtection(db, 0)
+        val code = protection.enable("0123", false, Kind.ShortPin)
+        assertTrue(runCatching { protection.replace("01234", Kind.Pin) }.isFailure)
+        assertEquals(Verdict.Granted, protection.verify("0123", change = Update.Password))
+        protection.replace("01234", Kind.Pin)
+        assertEquals(5, protection.state().digits)
+        assertEquals(Verdict.Denied, protection.verify("0123"))
+        assertEquals(Verdict.Granted, protection.verify("01234", change = Update.Face))
+        assertTrue(protection.state().face)
+        assertEquals(Verdict.Granted, protection.verify("01234", change = Update.Off))
+        assertFalse(protection.state().face)
+        assertEquals(Verdict.Granted, protection.verify(code, remove = true, recovery = true))
+        db.close()
+    }
+
+    @Test
     fun recoveryAndRetryDelaySurviveReopen() = runBlocking {
         val db = open()
         val id = GradeStore(db).exampleFolder()

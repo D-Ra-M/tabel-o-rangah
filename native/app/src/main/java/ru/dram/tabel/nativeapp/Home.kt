@@ -1,6 +1,5 @@
 package ru.dram.tabel.nativeapp
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,57 +8,55 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ru.dram.tabel.nativeapp.security.AccessModel
 
 @Composable
-internal fun Home(state: ThemeState, choose: (Appearance) -> Unit, access: AccessModel, close: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+internal fun Home(
+    state: ThemeState,
+    choose: (Appearance) -> Unit,
+    model: CatalogModel,
+    access: AccessModel,
+    close: () -> Unit
+) {
+    val job = work()
+    var scoring by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf<Mode?>(null) }
     Screen {
-        MenuLine(R.drawable.ic_home, "На главную", click = close)
-        Text(
-            stringResource(R.string.title),
-            Modifier.padding(top = 12.dp),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text(stringResource(R.string.version), color = colors.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PressIcon(onClick = close) { Glyph(R.drawable.ic_back, label = "Назад") }
+            Heading("Настройки")
+        }
         Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painterResource(R.drawable.app_mark),
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp).background(colors.primaryContainer, MaterialTheme.shapes.medium),
-                )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(stringResource(R.string.empty), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (access.lock.enabled) "Под паролем" else "На устройстве",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Action(access::open, Icons.Default.PlayArrow, enabled = !access.busy) {
-                Text(stringResource(if (access.busy) R.string.loading else R.string.try_rating))
-            }
-            Action(access::manage, Icons.Default.Lock, enabled = !access.busy, secondary = true) {
-                Text(if (access.lock.enabled) "Снять пароль папки" else "Защитить папку")
-            }
+            MenuLine(R.drawable.ic_edit, "Изменить баллы", !model.busy) { scoring = true }
+            MenuLine(R.drawable.ic_backup, Mode.Save.label) { mode = Mode.Save }
+            MenuLine(R.drawable.ic_restore, Mode.Restore.label) { mode = Mode.Restore }
+        }
+        Panel {
+            MenuLine(R.drawable.ic_lock, "Блокировка приложения") { access.manage() }
+            InfoCard(if (access.lock.enabled) "Блокировка включена" else "Блокировка выключена")
         }
         ThemePicker(state, choose)
     }
+    if (scoring) {
+        PointDialog(null, { scoring = false }, { scoring = false }) {
+            scoring = false
+            model.open(model.directory.folder?.id, model.directory.bin)
+        }
+    }
+    mode?.let { ArchiveDialog(job, model, it) { mode = null } }
 }
 
 @Composable

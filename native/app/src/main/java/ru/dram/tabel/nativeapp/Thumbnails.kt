@@ -66,15 +66,15 @@ internal class Thumbnails(context: Context) : ComponentCallbacks2 {
 
     override fun onTrimMemory(level: Int) = clear()
 
-    suspend fun load(file: String, edge: Int): Bitmap? {
-        cached(file)?.let { return it }
+    suspend fun load(file: String, edge: Int, full: Boolean = false): Bitmap? {
+        if (!full) cached(file)?.let { return it }
         val ticket = generation.get()
         return permits.withPermit {
             withContext(Dispatchers.IO) {
                 val bitmap = decode(file, edge) ?: return@withContext null
                 ensureActive()
                 synchronized(cache) {
-                    if (ticket == generation.get()) cache.put(file, bitmap)
+                    if (!full && ticket == generation.get()) cache.put(file, bitmap)
                 }
                 bitmap
             }

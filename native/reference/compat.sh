@@ -2,7 +2,10 @@
 # Run only on a fresh isolated AVD.
 set -euo pipefail
 mkdir -p evidence
-pkg=ru.dram.tabel.nativeapp.dev
+aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f -executable | sort -V | tail -1)
+test -n "$aapt"
+pkg=$("$aapt" dump badging app-debug.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+test -n "$pkg"
 adb shell getprop ro.build.version.sdk > evidence/api.txt
 adb shell cat /proc/meminfo > evidence/memory.txt
 adb install -t app-debug.apk
@@ -10,7 +13,7 @@ adb install -t app-debug-androidTest.apk
 adb shell am instrument -w -e class \
     ru.dram.tabel.nativeapp.BetaTest,ru.dram.tabel.nativeapp.ExchangeTest \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/tests.txt
-grep -Fq 'OK (6 tests)' evidence/tests.txt
+grep -Fq 'OK (8 tests)' evidence/tests.txt
 adb shell settings put system font_scale 1.4
 adb shell settings put system accelerometer_rotation 0
 for rotation in 0 1; do

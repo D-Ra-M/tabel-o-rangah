@@ -66,6 +66,7 @@ private fun ByteArray.cells(strings: List<String>, budget: Budget): Map<Int, Cel
     var col = 0
     var row = 0
     var type = ""
+    val fragments = mutableMapOf<Pair<Int, Int>, StringBuilder>()
     tags {
         when (name) {
             "c" -> {
@@ -77,12 +78,20 @@ private fun ByteArray.cells(strings: List<String>, budget: Budget): Map<Int, Cel
                 type = attr("t")
             }
             "v", "t" -> {
-                val raw = nextText().trim()
-                val value = if (type == "s") strings[raw.toInt()] else raw
+                val raw = nextText()
+                if (type == "inlineStr") {
+                    budget.spend(100 + raw.length * 2)
+                    fragments.getOrPut(row to col) { StringBuilder() }.append(raw)
+                    return@tags
+                }
+                val value = if (type == "s") strings[raw.trim().toInt()] else raw.trim()
                 budget.spend(100 + value.length * 2)
                 rows.getOrPut(row) { mutableMapOf() }[col] = value
             }
         }
+    }
+    fragments.forEach { (key, text) ->
+        rows.getOrPut(key.first) { mutableMapOf() }[key.second] = text.toString().trim()
     }
     return rows
 }
@@ -129,10 +138,12 @@ private fun Parts.blocks(path: String, title: String, strings: List<String>, bud
     return blocks.map { Group(it.name, it.rows, it.photos) }
 }
 
-internal fun workbook(bytes: ByteArray): List<Group> {
+internal fun workbook(bytes: ByteArray): List<Group> = workbook(bytes.inputStream(), importCapacity())
+
+internal fun workbook(source: java.io.InputStream, capacity: Int): List<Group> {
     val parts = mutableMapOf<String, ByteArray>()
-    var left = LIMIT * 2
-    ZipInputStream(bytes.inputStream()).use { zip ->
+    var left = capacity * 2
+    ZipInputStream(source).use { zip ->
         var entry = zip.nextEntry
         while (entry != null) {
             require(parts.size < 1024 && entry.name !in parts)
@@ -152,7 +163,7 @@ internal fun workbook(bytes: ByteArray): List<Group> {
     val book = "xl/workbook.xml"
     val targets = parts.links(book)
     val result = mutableListOf<Group>()
-    val budget = Budget()
+    val budget = Budget(capacity)
     parts.getValue(book).tags {
         if (name == "sheet") {
             result.addAll(parts.blocks(targets.getValue(attr("id")), attr("name"), strings, budget))

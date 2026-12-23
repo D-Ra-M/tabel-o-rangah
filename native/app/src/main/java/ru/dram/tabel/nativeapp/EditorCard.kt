@@ -2,13 +2,14 @@ package ru.dram.tabel.nativeapp
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,22 +57,25 @@ private const val GRADES = 5
 
 @Composable
 internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi, shown: Boolean) {
+    val manager = LocalFocusManager.current
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Portrait(row, session, shown) { ui.portrait = row }
+            Portrait(row, session, shown) { menu ->
+                ui.photoMenu = menu
+                ui.portrait = row
+            }
             Column(Modifier.weight(1f).padding(start = 9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        row.name,
-                        Modifier.weight(1f).clickable { ui.rename(row) },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2
-                    )
+                    ParticipantName(row, session, Modifier.weight(1f))
                     if (ui.selecting) {
                         Checkbox(row.id in ui.selection, { ui.toggle(row.id) })
+                    } else if (session.activeRow == row.id) {
+                        IconButton(onClick = { manager.clearFocus() }) {
+                            Glyph(R.drawable.ic_check, Modifier.size(22.dp), label = "Готово: ${row.name}")
+                        }
                     } else {
                         IconButton(onClick = { ui.delete(setOf(row.id)) }) {
-                            Glyph(R.drawable.ic_trash, "Удалить ${row.name}", Modifier.size(19.dp))
+                            Glyph(R.drawable.ic_trash, Modifier.size(19.dp), label = "Удалить ${row.name}")
                         }
                     }
                 }
@@ -91,6 +98,42 @@ internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi, sh
             }
         }
     }
+}
+
+@Composable
+private fun ParticipantName(row: EditorRow, session: EditorSession, modifier: Modifier) {
+    var draft by remember(row.id, row.name) { mutableStateOf(row.name) }
+    var focused by remember { mutableStateOf(false) }
+    val manager = LocalFocusManager.current
+    val colors = MaterialTheme.colorScheme
+    DisposableEffect(row) {
+        onDispose {
+            if (focused) {
+                session.name(row, draft)
+                session.focus(row.id, -1, false)
+            }
+        }
+    }
+    BasicTextField(
+        value = draft,
+        onValueChange = { if (it.length <= PERSON_LIMIT) draft = it },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { manager.clearFocus() }),
+        modifier = modifier.clip(MaterialTheme.shapes.medium)
+            .background(if (focused) colors.primaryContainer else Color.Transparent)
+            .padding(8.dp)
+            .onFocusChanged {
+                if (focused && !it.isFocused) {
+                    session.name(row, draft)
+                    draft = row.name
+                }
+                focused = it.isFocused
+                session.focus(row.id, -1, focused)
+            }
+    )
 }
 
 @Composable
@@ -136,7 +179,7 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
                             if (focus) colors.primaryContainer else colors.surfaceVariant,
                             MaterialTheme.shapes.small
                         )
-                        .padding(vertical = 12.dp),
+                        .heightIn(min = 50.dp).padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (value.isEmpty() && !focus) Text("–", color = colors.onSurfaceVariant)
@@ -148,7 +191,7 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
 }
 
 @Composable
-private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean, choose: () -> Unit) {
+private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean, choose: (Boolean) -> Unit) {
     val edge = with(LocalDensity.current) { 76.dp.roundToPx() }
     val file = row.photo
     var image by remember(file, shown) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -157,15 +200,18 @@ private fun Portrait(row: EditorRow, session: EditorSession, shown: Boolean, cho
     }
     Box {
         Surface(
-            onClick = choose,
-            enabled = !session.busy && !session.failed,
-            modifier = Modifier.size(76.dp, 66.dp),
+            modifier = Modifier.size(76.dp, 66.dp).combinedClickable(
+                enabled = !session.busy && !session.failed,
+                onLongClickLabel = "Действия с фотографией",
+                onLongClick = { choose(true) },
+                onClick = { choose(file == null) }
+            ),
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = MaterialTheme.shapes.medium
         ) {
             val bitmap = image
             if (bitmap == null) {
-                Glyph(R.drawable.ic_camera, "Фото ${row.name}", Modifier.padding(21.dp))
+                Glyph(R.drawable.ic_camera, Modifier.padding(21.dp), label = "Фото ${row.name}")
             } else {
                 Image(bitmap, "Фото ${row.name}", contentScale = ContentScale.Crop)
             }
@@ -185,17 +231,20 @@ private fun Standings(row: EditorRow) {
         else -> colors.surfaceVariant to colors.onSurface
     }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
+    val highlight = if (medal in 1..3) Color.White.copy(alpha = .64f) else Color.Transparent
+    val sheen = Brush.linearGradient(listOf(plate, highlight, plate))
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(
             "№ " + (row.standing?.place ?: "–"),
-            Modifier.background(plate, shape).padding(horizontal = 5.dp, vertical = 4.dp),
+            Modifier.background(plate, shape).background(sheen, shape).padding(horizontal = 5.dp, vertical = 4.dp),
             color = ink,
             fontSize = 12.sp
         )
         Text(
             "Оценок ${row.result.count}",
-            Modifier.weight(1f),
-            color = colors.onSurfaceVariant,
+            Modifier.weight(1f, fill = false).background(colors.surfaceVariant, shape)
+                .padding(horizontal = 5.dp, vertical = 4.dp),
+            color = colors.onSurface,
             textAlign = TextAlign.Center,
             fontSize = 12.sp
         )

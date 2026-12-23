@@ -9,13 +9,20 @@ import androidx.room.withTransaction
 @Database(
     entities = [
         Folder::class, Sheet::class, Participant::class, Grades::class,
-        Photo::class, FolderLock::class, Draft::class, Change::class, Snapshot::class,
+        Photo::class, FolderLock::class, ExtraLock::class, Draft::class, Change::class, Snapshot::class,
+        PendingSetting::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 5,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5)
+    ],
     exportSchema = true,
 )
 abstract class TabelDatabase : RoomDatabase() {
+    abstract fun pendingSettings(): PendingSettingsDao
     abstract fun editor(): EditorDao
     abstract fun library(): LibraryDao
     abstract fun catalogRows(): EntryDao

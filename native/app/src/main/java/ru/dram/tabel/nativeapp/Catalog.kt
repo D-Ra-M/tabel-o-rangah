@@ -1,94 +1,109 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.launch
 
 private const val GRID_UNITS = 6
+private const val ROW_HEIGHT = 84
+private const val DRAWER_FRACTION = .86f
 
 @Composable
-internal fun Catalog(model: CatalogModel) {
+internal fun Catalog(model: CatalogModel, prefs: Preferences, grid: LazyGridState) {
     val page = model.directory
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val prefs by model.display.values.collectAsState(emptyPreferences())
     val hide = {
         scope.launch { drawer.close() }
         Unit
     }
     key(page.folder?.id, page.sheet?.id, page.bin) {
-        val ui = remember { Browser() }
+        val ui = rememberSaveable(saver = browserSaver(page)) { Browser() }
+        DrawerFocus(drawer, ui)
+        val scroll = remember(ui.query != null) { TitleScroll() }
         ModalNavigationDrawer(
             drawerState = drawer,
-            gesturesEnabled = page.sheet == null,
+            gesturesEnabled = ui.drag.active == null,
             drawerContent = {
-                FolderDrawer(model, hide)
+                key(drawer.isClosed) { FolderDrawer(model, hide) }
             },
         ) {
-            val nested = page.folder != null || page.sheet != null || page.bin
-            val back = nested || ui.selected.isNotEmpty() || ui.query != null
+            val back = ui.canGoBack(page)
             val navigate = {
                 when {
                     drawer.isOpen -> hide()
                     ui.selected.isNotEmpty() -> ui.clear()
                     ui.query != null -> ui.query = null
-                    else -> model.open(if (page.sheet != null) page.folder?.id else page.folder?.parentId)
+                    else -> model.open(page.folder?.parentId)
                 }
             }
             BackHandler(back || drawer.isOpen) { navigate() }
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 14.dp)) {
-                Header(model, ui, back, navigate) { scope.launch { drawer.open() } }
+            val open: () -> Unit = { scope.launch { drawer.open() } }
+            Column(
+                Modifier.fillMaxSize().nestedScroll(scroll).safeDrawingPadding().imePadding()
+                    .dismissSearch { ui.query = null }
+                    .padding(horizontal = 14.dp)
+            ) {
+                scroll.Title { Hero(page, ui) }
+                Header(model, ui, if (back) navigate else null, open, scroll.collapsed)
                 if (model.failed) {
                     Text(
-                        "Операция не выполнена. Повторите попытку.",
+                        if (model.lockedSelection) {
+                            "Сначала откройте защищённые папки и таблицы. Ничего не изменено."
+                        } else {
+                            "Операция не выполнена. Повторите попытку."
+                        },
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                Contents(model, ui, prefs, Modifier.weight(1f))
-                BottomActions(model, ui)
+                Box(Modifier.weight(1f)) {
+                    Contents(model, ui, prefs, grid, Modifier.fillMaxSize())
+                    if (ui.selected.isEmpty() && !page.bin) {
+                        Box(Modifier.align(Alignment.BottomEnd)) { CreateButton(model, ui) }
+                    }
+                }
+                if (ui.selected.isNotEmpty()) SelectionBar(model, ui)
             }
             CatalogDialog(model, ui, prefs)
         }
@@ -98,48 +113,61 @@ internal fun Catalog(model: CatalogModel) {
 @Composable
 private fun SelectionBar(model: CatalogModel, ui: Browser) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Выбрано ${ui.selected.size}", Modifier.weight(1f))
+        SelectionTools(model, ui, Modifier.weight(1f))
         if (model.directory.bin) {
-            IconButton(onClick = {
+            PressIcon(onClick = {
                 model.change(ui.selected, Operation.Restore)
                 ui.clear()
             }) {
-                Glyph(R.drawable.ic_restore, "Восстановить")
+                Glyph(R.drawable.ic_restore, label = "Восстановить")
             }
         } else {
-            IconButton(onClick = { ui.popup = Popup.Move }) { Glyph(R.drawable.ic_folder, "Переместить") }
+            PressIcon(onClick = { ui.popup = Popup.Move }) { Glyph(R.drawable.ic_folder, label = "Переместить") }
         }
-        IconButton(onClick = { ui.popup = if (model.directory.bin) Popup.Erase else Popup.Trash }) {
+        PressIcon(onClick = { ui.popup = if (model.directory.bin) Popup.Erase else Popup.Trash }) {
             Icon(painterResource(R.drawable.ic_trash), "Удалить", tint = MaterialTheme.colorScheme.error)
         }
-        IconButton(onClick = ui::clear) { Glyph(R.drawable.ic_close, "Отмена") }
+        PressIcon(onClick = ui::clear) { Glyph(R.drawable.ic_close, label = "Отмена") }
     }
 }
 
 @Composable
-private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modifier: Modifier) {
-    val page = model.directory
+private fun Contents(
+    model: CatalogModel,
+    ui: Browser,
+    prefs: Preferences,
+    grid: LazyGridState,
+    modifier: Modifier
+) {
+    val page = searchPage(model, ui)
     val query = ui.query.orEmpty().trim()
-    val folders = prefs.layout(true)
-    val sheets = prefs.layout(false)
-    val list = remember(page, query, folders, sheets) {
-        val first = folders.arrange(page.folders.map { Item(it.id, it.name, folder = it) })
-        val second = sheets.arrange(page.cards.map { Item(-it.sheet.id, it.sheet.name, card = it) })
-        (first + second).filter { it.name.contains(query, true) }
+    val folders = prefs.layout(true, page.folder?.id)
+    val sheets = prefs.layout(false, page.folder?.id)
+    val sorted = remember(page, query, folders, sheets) { arranged(page, query, folders, sheets) }
+    val list = ui.drag.display(sorted, model, folders, sheets)
+    val cards = remember(list) { list.filter { it.card != null } }
+    val directories = remember(list) { list.filter { it.folder != null } }
+    val grouped = prefs.value("ungroup") == 0 && !ui.drag.pendingSheets
+    val groups = remember(cards, sheets, grouped) {
+        groupDays(cards, if (grouped) sheets.order else Order.Manual)
     }
-    val groups = remember(list, sheets) { groupDays(list, sheets.order) }
-    val state = rememberLazyGridState()
+    val movable = query.isEmpty() && !page.bin
+    val state = rememberSection(page.cards.size + page.folders.size, grid)
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_UNITS),
         state = state,
+        contentPadding = PaddingValues(bottom = 84.dp),
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (list.isEmpty() && !model.busy) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Empty(page, query)
+        if (directories.isNotEmpty()) {
+            item("folders", span = { GridItemSpan(maxLineSpan) }) {
+                FolderStrip(directories, folders, model, ui, movable)
             }
+        }
+        if (list.isEmpty() && !model.busy) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Empty(page, query) }
         }
         groups.forEach { (day, group) ->
             if (day.isNotEmpty()) {
@@ -153,46 +181,48 @@ private fun Contents(model: CatalogModel, ui: Browser, prefs: Preferences, modif
                 }
             }
             items(group, key = { it.id }, span = {
-                val layout = if (it.folder != null) folders else sheets
-                GridItemSpan(if (!layout.grid) maxLineSpan else if (it.folder != null) 2 else GRID_UNITS / 2)
+                GridItemSpan(if (sheets.grid) GRID_UNITS / 2 else maxLineSpan)
             }) { item ->
-                val layout = if (item.folder != null) folders else sheets
-                Tile(item, model, ui, layout) {
-                    if (layout.order == Order.Manual && query.isEmpty() && !page.bin) {
-                        Handle(item.id, state) { target ->
-                            reordered(list, item.id, target)?.let(model::reorder)
+                Box(
+                    if (!movable || model.gate.closed(item.id)) {
+                        Modifier
+                    } else {
+                        Modifier.dragTile(item.id, ui, state) { target ->
+                            reordered(cards, item.id, target)?.let { ui.drag.commit(it, model) }
                         }
                     }
-                }
+                ) { Tile(item, model, ui, sheets) }
             }
         }
     }
 }
 
 @Composable
-private fun Handle(id: Long, state: LazyGridState, drop: (Long) -> Unit) {
-    var delta by remember { mutableStateOf(Offset.Zero) }
-    val current by rememberUpdatedState(drop)
-    Icon(
-        Icons.Default.Menu,
-        "Перетащить",
-        Modifier.size(48.dp).pointerInput(id) {
-            detectDragGestures(onDragStart = { delta = Offset.Zero }, onDragEnd = {
-                val items = state.layoutInfo.visibleItemsInfo
-                val origin = items.find { it.key == id } ?: return@detectDragGestures
-                val x = origin.offset.x + origin.size.width / 2 + delta.x
-                val y = origin.offset.y + origin.size.height / 2 + delta.y
-                items.filter { it.key is Long }.minByOrNull {
-                    kotlin.math.abs(x - it.offset.x - it.size.width / 2) +
-                        kotlin.math.abs(y - it.offset.y - it.size.height / 2)
-                }?.let { current(it.key as Long) }
-                delta = Offset.Zero
-            }) { change, amount ->
-                change.consume()
-                delta += amount
-            }
-        }.padding(12.dp)
-    )
+private fun FolderStrip(list: List<Item>, layout: Layout, model: CatalogModel, ui: Browser, movable: Boolean) {
+    val state = key(layout) { rememberSection(list.size, rememberLazyGridState()) }
+    val rows = if (layout.grid || list.size == 1) 1 else 2
+    LazyHorizontalGrid(
+        rows = GridCells.Fixed(rows),
+        state = state,
+        modifier = Modifier.height(if (layout.grid) 110.dp else (rows * ROW_HEIGHT).dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(list, key = { it.id }) { item ->
+            val width = if (layout.grid) 104.dp else 228.dp
+            Box(
+                Modifier.width(width).then(
+                    if (!movable || model.gate.closed(item.id)) {
+                        Modifier
+                    } else {
+                        Modifier.dragTile(item.id, ui, state) { target ->
+                            reordered(list, item.id, target)?.let { ui.drag.commit(it, model) }
+                        }
+                    }
+                )
+            ) { Tile(item, model, ui, layout) }
+        }
+    }
 }
 
 @Composable
@@ -206,36 +236,58 @@ private fun Empty(page: Directory, query: String) {
 }
 
 @Composable
-private fun BottomActions(model: CatalogModel, ui: Browser) {
-    val page = model.directory
-    if (ui.selected.isNotEmpty()) {
-        SelectionBar(model, ui)
-    } else if (!page.bin) {
-        CreateButton(model, ui)
-    }
-}
-
-@Composable
 private fun FolderDrawer(model: CatalogModel, hide: () -> Unit) {
-    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(16.dp)) {
+    ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_FRACTION), drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.imePadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Heading("Папки") }
-                IconButton(onClick = hide) { Glyph(R.drawable.ic_close, "Закрыть") }
+                PressIcon(onClick = hide) { Glyph(R.drawable.ic_close, label = "Закрыть") }
             }
-            Tree(model.directory.tree, emptySet(), Modifier.weight(1f)) {
+            DrawerFolders(model, Modifier.weight(1f)) {
                 model.open(it)
                 hide()
             }
-            androidx.compose.material3.Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                MenuLine(R.drawable.ic_trash, "Корзина") {
-                    model.open(null, true)
-                    hide()
-                }
-            }
+            DrawerFooter(model, hide)
         }
     }
 }
+
+private fun arranged(page: Directory, query: String, folders: Layout, sheets: Layout): List<Item> {
+    val first = folders.arrange(
+        page.folders.map { Item(it.id, it.name, folder = it, lastActivity = page.activity[it.id]) }
+    )
+    val second = sheets.arrange(page.cards.map { Item(-it.sheet.id, it.sheet.name, card = it) })
+    return (first + second).filter { it.name.contains(query, true) }
+}
+
+@Composable
+private fun rememberSection(size: Int, state: LazyGridState): LazyGridState {
+    var count by remember { mutableIntStateOf(size) }
+    LaunchedEffect(size) {
+        if (size > count) state.animateScrollToItem(0)
+        count = size
+    }
+    return state
+}
+
+@Suppress("MagicNumber")
+private fun browserSaver(page: Directory) = Saver<Browser, List<Any>>(
+    save = { ui ->
+        arrayListOf(ui.popup?.name.orEmpty(), ui.target?.id ?: 0L, ui.folder, ui.query.orEmpty(), ui.everywhere)
+    },
+    restore = { saved ->
+        Browser().apply {
+            val id = saved[1] as Long
+            folder = saved[2] as Boolean
+            query = (saved[3] as String).takeIf { it.isNotEmpty() }
+            everywhere = saved[4] as Boolean
+            target = page.folders.find { it.id == id }?.let { Item(id, it.name, folder = it) }
+                ?: page.cards.find { -it.sheet.id == id && !it.closed }?.let { Item(id, it.sheet.name, card = it) }
+            if (saved[0] == Popup.Name.name && (id == 0L || target != null)) {
+                popup = Popup.Name
+            } else {
+                target = null
+            }
+        }
+    }
+)

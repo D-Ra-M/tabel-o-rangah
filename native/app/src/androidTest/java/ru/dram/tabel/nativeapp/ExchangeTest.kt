@@ -9,10 +9,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.Draft
 import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.SavedRow
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
 import ru.dram.tabel.nativeapp.storage.capture
+import ru.dram.tabel.nativeapp.storage.size
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -57,6 +59,38 @@ class ExchangeTest {
     }
 
     @Test
+    fun largeTablesAndConflictingDraftRestoreTogether() = runBlocking {
+        withStore { db ->
+            val groups = listOf(9999, 10000, 10001).map { count ->
+                Group("Таблица $count", List(count) { SavedRow("Участник $it", Counts(five = it % 10), null) })
+            }
+            Importer(context, db).load(groups, null)
+            val sheet = db.versions().sheets().last()
+            db.withTransaction {
+                val row = db.catalogRows().entries(sheet.id, 1).first()
+                db.journal().stage(Draft(row.grades.participantId, 99, Counts(five = 7)))
+            }
+            val bytes = ByteArrayOutputStream()
+            Transfer(context, db).export(bytes, "")
+            withStore { target ->
+                assertTrue(Transfer(context, target).restore(bytes.toByteArray().inputStream(), ""))
+                val sheets = target.versions().sheets()
+                assertEquals(4, sheets.size)
+                groups.forEachIndexed { index, group ->
+                    val id = sheets[index].id
+                    assertEquals(group.people.size, target.catalogRows().size(id))
+                    val last = target.journal().page(id, 1, group.people.lastIndex).single()
+                    assertEquals(group.people.last().name, last.name)
+                    assertEquals(group.people.last().counts, last.grades.counts)
+                }
+                assertEquals("Таблица 10001 (Черновик)", sheets.last().name)
+                assertEquals(0, target.catalogRows().entries(sheets[2].id, 1).single().grades.counts.five)
+                assertEquals(7, target.catalogRows().entries(sheets.last().id, 1).single().grades.counts.five)
+            }
+        }
+    }
+
+    @Test
     fun shareBothAndRecover() = runBlocking {
         withStore { db ->
             Importer(context, db).load(listOf(group, group), null)
@@ -65,12 +99,23 @@ class ExchangeTest {
             assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
             val clip = checkNotNull(intent.clipData)
             assertEquals(2, clip.itemCount)
+            assertEquals(tables.first().name + ".json", clip.getItemAt(0).uri.lastPathSegment)
+            assertTrue(clip.getItemAt(0).uri.lastPathSegment != clip.getItemAt(1).uri.lastPathSegment)
             repeat(2) { assertEquals(group.people, context.groups(clip.getItemAt(it).uri).single().people) }
             val id = tables.first().id
-            db.withTransaction { db.capture(id) }
+            val weights = listOf(9, 8, 7, 6, 5, 4, 3)
+            db.withTransaction { db.capture(id, weights) }
             val stamp = db.versions().list(id).single()
             assertEquals(group.people, db.versions().read(stamp.id, id))
+            assertEquals(weights, db.versions().page(stamp.id, id).weights)
         }
+    }
+
+    @Test
+    fun jsonAboveLegacySize() {
+        val data = """{"rows":[]}""".padEnd(LIMIT + 1).toByteArray()
+        assertTrue(parseDocument(data, data.size).group("Тест").people.isEmpty())
+        assertTrue(runCatching { parseDocument(data, data.size - 1) }.isFailure)
     }
 
     @Test
@@ -85,10 +130,13 @@ class ExchangeTest {
             part("workbook.xml", """<workbook><sheet id="s" name="Лист"/></workbook>""")
             part("_rels/workbook.xml.rels", """<Relationships><Relationship Id="s" Target="a.xml"/></Relationships>""")
             val header = """<c r="A1"><v>Имя</v></c><c r="B1"><v>5</v></c><c r="D1"><v>3</v></c>"""
-            val person = """<c r="A2"><v>А</v></c><c r="B2"><v>2</v></c><c r="D2"><v>8</v></c>"""
+            val person = """<c r="A2" t="inlineStr"><is><r><t>Анна </t></r><r><t>Петрова</t></r></is></c>""" +
+                """<c r="B2"><v>2</v></c><c r="D2"><v>8</v></c>"""
             part("a.xml", "<worksheet>" + header + person + "</worksheet>")
         }
-        val scores = workbook(buffer.toByteArray()).single().people.single().counts
+        val person = workbook(buffer.toByteArray()).single().people.single()
+        assertEquals("Анна Петрова", person.name)
+        val scores = person.counts
         assertEquals(Counts(five = 2, three = 8), scores)
         val invalid = """{"rows":[{"name":"А","grades":{"5":-1}}]}"""
         assertTrue(runCatching { parseDocument(invalid.toByteArray()).group("Тест") }.isFailure)

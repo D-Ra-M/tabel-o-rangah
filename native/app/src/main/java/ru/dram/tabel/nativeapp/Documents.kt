@@ -20,13 +20,19 @@ import ru.dram.tabel.nativeapp.storage.Photo
 import ru.dram.tabel.nativeapp.storage.SavedRow
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import ru.dram.tabel.nativeapp.storage.size
 import ru.dram.tabel.nativeapp.storage.validatePath
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.UUID
 
 internal const val LIMIT = 6 * 1024 * 1024
-internal data class Group(val title: String, val people: List<SavedRow>, val images: Map<Int, ByteArray> = emptyMap())
+internal data class Group(
+    val title: String,
+    val people: List<SavedRow>,
+    val images: Map<Int, ByteArray> = emptyMap(),
+    val weights: List<Int>? = null
+)
 
 internal fun InputStream.bounded(limit: Int = LIMIT): ByteArray {
     val result = ByteArrayOutputStream()
@@ -40,22 +46,32 @@ internal fun InputStream.bounded(limit: Int = LIMIT): ByteArray {
     return result.toByteArray()
 }
 
-internal fun Context.bytes(uri: Uri): ByteArray {
-    require(uri.scheme == "content")
-    return checkNotNull(contentResolver.openInputStream(uri)).use { it.bounded() }
-}
-
 internal fun Context.groups(uri: Uri): List<Group> {
-    val data = bytes(uri)
-    if (data.take(2) == listOf<Byte>(80, 75)) return workbook(data)
+    require(uri.scheme == "content")
     val title = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0)?.substringBeforeLast('.') else null
     }
-    return listOf(parseDocument(data).group(title.orEmpty().ifBlank { "Таблица" }.take(NAME_LIMIT)))
+    return checkNotNull(contentResolver.openInputStream(uri)).buffered().use { source ->
+        source.mark(2)
+        val excel = source.read() == 80 && source.read() == 75
+        source.reset()
+        val capacity = importCapacity()
+        if (excel) {
+            workbook(source, capacity)
+        } else {
+            val data = source.bounded(capacity)
+            listOf(parseDocument(data, capacity).group(title.orEmpty().ifBlank { "Таблица" }.take(NAME_LIMIT)))
+        }
+    }
 }
 
-internal fun parseDocument(bytes: ByteArray): JSONObject {
-    require(bytes.size <= LIMIT)
+internal fun importCapacity(runtime: Runtime = Runtime.getRuntime()): Int {
+    val free = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()
+    return (free / 10).coerceIn(1024L * 1024, 48L * 1024 * 1024).toInt()
+}
+
+internal fun parseDocument(bytes: ByteArray, capacity: Int = LIMIT): JSONObject {
+    require(bytes.size <= capacity)
     val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF").trim()
     require(text.startsWith("{") && text.endsWith("}"))
     JsonReader(text.reader()).use { validateJson(it, 0, Budget()) }
@@ -86,13 +102,12 @@ internal fun JSONObject.group(default: String): Group {
         require(name.length <= PERSON_LIMIT)
         SavedRow(name, scores, null)
     }
-    return Group(optString("name", default).validTitle(), people, images)
+    return Group(optString("name", default).validTitle(), people, images, parsedPoints())
 }
 
 internal fun String.validTitle() = also { require(isNotBlank() && length <= NAME_LIMIT) }
 
-internal class Budget {
-    private var remaining = LIMIT
+internal class Budget(private var remaining: Int = LIMIT) {
     fun spend(bytes: Int) {
         remaining -= bytes
         require(remaining >= 0)
@@ -100,8 +115,7 @@ internal class Budget {
 }
 
 internal fun TabelDatabase.document(sheet: Sheet, files: PrivateFiles?, budget: Budget = Budget()): JSONObject {
-    require(sheet.demoKey == null && catalogRows().pending(sheet.id).isEmpty())
-    require(catalogRows().size(sheet.id) <= 10000)
+    checkShareable(sheet)
     val photos = editor().photos(sheet.id).associate { it.participantId to it.fileKey }
     val rows = JSONArray()
     catalogRows().entries(sheet.id, -1).forEach { entry ->
@@ -114,14 +128,18 @@ internal fun TabelDatabase.document(sheet: Sheet, files: PrivateFiles?, budget: 
             val photo = files.read(UUID.fromString(key))
             row.put("photo", "data:image/jpeg;base64," + Base64.encodeToString(photo, Base64.NO_WRAP))
         }
-        budget.spend(row.toString().toByteArray().size)
+        try {
+            budget.spend(row.toString().toByteArray().size)
+        } catch (_: IllegalArgumentException) {
+            throw TransferFailure("«${sheet.name}» больше 6 МиБ. Попробуйте без фото или сохраните архив.")
+        }
         rows.put(row)
     }
     return JSONObject().put("name", sheet.name).put("rows", rows)
         .put("createdAt", sheet.createdAt).put("updatedAt", sheet.updatedAt)
 }
 
-internal class Importer(context: Context, private val db: TabelDatabase) {
+internal class Importer(private val context: Context, private val db: TabelDatabase) {
     private val files = PrivateFiles(context)
 
     suspend fun atomic(block: Importer.() -> Unit) = photoPublication.withLock {
@@ -129,10 +147,15 @@ internal class Importer(context: Context, private val db: TabelDatabase) {
         // An uncertain commit must never delete a published file. Startup also collects orphans.
     }
 
-    fun insert(group: Group, sheet: Sheet, portrait: (Int) -> ByteArray? = { null }) {
+    fun insert(group: Group, sheet: Sheet, portrait: (Int) -> ByteArray? = { null }): Long {
         val id = db.library().add(sheet)
+        append(group, id, 0, portrait)
+        return id
+    }
+
+    fun append(group: Group, id: Long, offset: Int, portrait: (Int) -> ByteArray?) {
         group.people.forEachIndexed { index, person ->
-            val row = db.rows().add(Participant(id, person.name, index.toLong()))
+            val row = db.rows().add(Participant(id, person.name, offset.toLong() + index))
             db.rows().add(Grades(row, person.counts))
             val image = (portrait(index) ?: group.images[index])?.let { scalePhoto { it.inputStream() } }
                 ?: person.key?.let { files.read(UUID.fromString(it)) }
@@ -143,7 +166,26 @@ internal class Importer(context: Context, private val db: TabelDatabase) {
         }
     }
 
-    suspend fun load(groups: List<Group>, parent: Long?) = atomic {
+    suspend fun load(groups: List<Group>, parent: Long?) {
+        val weights = mutableMapOf<Long, List<Int>>()
+        atomic {
+            loadGroups(groups, parent, weights)
+            val values = mutableMapOf<String, Int>()
+            weights.forEach { (id, points) ->
+                points.forEachIndexed { index, value -> values[pointKey(id, index)] = value }
+            }
+            db.stageSettings(values)
+        }
+        if (weights.isNotEmpty()) {
+            try {
+                db.finishSettings(context)
+            } catch (_: java.io.IOException) {
+                throw TransferFailure("Таблицы добавлены. Перезапустите приложение для применения баллов.")
+            }
+        }
+    }
+
+    private fun loadGroups(groups: List<Group>, parent: Long?, weights: MutableMap<Long, List<Int>>) {
         db.library().validatePath(parent)
         val names = db.library().sheets(parent).map { it.name }.toMutableSet()
         groups.forEach {
@@ -153,7 +195,8 @@ internal class Importer(context: Context, private val db: TabelDatabase) {
                 val suffix = " (" + n++ + ")"
                 name = it.title.take(NAME_LIMIT - suffix.length) + suffix
             }
-            insert(it, Sheet(name, parent))
+            val id = insert(it, Sheet(name, parent))
+            it.weights?.let { values -> weights[id] = values }
         }
     }
 }
@@ -179,4 +222,14 @@ private fun validateJson(reader: JsonReader, depth: Int, budget: Budget) {
         else -> reader.skipValue()
     }
     if (depth == 0) require(reader.peek() == JsonToken.END_DOCUMENT)
+}
+
+private fun TabelDatabase.checkShareable(sheet: Sheet) {
+    require(sheet.demoKey == null)
+    if (catalogRows().pending(sheet.id).isNotEmpty()) {
+        throw TransferFailure("В «${sheet.name}» есть черновик. Откройте таблицу или сохраните архив.")
+    }
+    if (catalogRows().size(sheet.id) > 10000) {
+        throw TransferFailure("В «${sheet.name}» больше 10 000 строк. Сохраните полный архив.")
+    }
 }

@@ -9,12 +9,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.dram.tabel.nativeapp.security.FolderProtection
+import ru.dram.tabel.nativeapp.security.Kind
 import ru.dram.tabel.nativeapp.security.Verdict
 import ru.dram.tabel.nativeapp.storage.Counts
 import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.SavedRow
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
 import ru.dram.tabel.nativeapp.storage.capture
+import ru.dram.tabel.nativeapp.storage.size
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 
@@ -46,6 +48,22 @@ class ReleaseTest {
         val protection = FolderProtection(target, target.locks().ids().single())
         assertEquals(Verdict.Denied, protection.verify("wrong"))
         assertEquals(Verdict.Granted, protection.verify("Защита 123"))
+    }
+
+    @Test
+    fun tablePinSurvivesTransferWithoutAppLock() = runBlocking {
+        val id = Library(db).createSheet("Тест", null)
+        FolderProtection(db, 0).enable("1478", false, Kind.Pattern)
+        FolderProtection(db, -id).enable("0123", false, Kind.ShortPin)
+        val out = ByteArrayOutputStream()
+        assertTrue(runCatching { Transfer(context, db).export(out, "") }.isFailure)
+        assertEquals(0, out.size())
+        Transfer(context, db, setOf(-id)).export(out, "1234567890")
+        assertTrue(Transfer(context, target).restore(out.toByteArray().inputStream(), "1234567890"))
+        val protection = FolderProtection(target, -target.versions().sheets().single().id)
+        assertEquals(Kind.ShortPin, protection.state().kind)
+        assertEquals(Verdict.Granted, protection.verify("0123"))
+        assertEquals(false, FolderProtection(target, 0).state().enabled)
     }
 
     @Test

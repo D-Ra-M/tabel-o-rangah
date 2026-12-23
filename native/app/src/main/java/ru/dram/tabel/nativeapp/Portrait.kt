@@ -5,14 +5,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
 
 private const val MAX_BYTES = 30L * 1024 * 1024
-private const val EDGE = 400
-private const val QUALITY = 85
+internal const val PORTRAIT_EDGE = 1280
+private const val QUALITY = 90
+private const val MAX_JPEG = 1024 * 1024
+private const val QUALITY_STEP = 10
 
 internal fun portrait(context: Context, uri: Uri): ByteArray {
     require(uri.scheme == "content")
@@ -28,7 +30,7 @@ internal fun portrait(context: Context, uri: Uri): ByteArray {
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val w = info.size.width
             val h = info.size.height
-            val ratio = (EDGE.toDouble() / maxOf(w, h)).coerceAtMost(1.0)
+            val ratio = (PORTRAIT_EDGE.toDouble() / maxOf(w, h)).coerceAtMost(1.0)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetSize((w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1))
         }
@@ -58,11 +60,13 @@ internal fun scalePhoto(stream: () -> java.io.InputStream): ByteArray {
     stream().use { BitmapFactory.decodeStream(it, null, options) }
     require(options.outWidth > 0 && options.outHeight > 0)
     val longest = maxOf(options.outWidth, options.outHeight)
-    while (longest / options.inSampleSize > EDGE * 2) options.inSampleSize *= 2
+    while (longest / options.inSampleSize > PORTRAIT_EDGE * 2) options.inSampleSize *= 2
     options.inJustDecodeBounds = false
-    val orientation = stream().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+    val orientation = stream().use {
+        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    }
     val bitmap = stream().use { checkNotNull(BitmapFactory.decodeStream(it, null, options)) }
-    val scale = (EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
+    val scale = (PORTRAIT_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
     val matrix = rotation(orientation).apply { postScale(scale, scale) }
     val resized = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     return try {
@@ -75,7 +79,13 @@ internal fun scalePhoto(stream: () -> java.io.InputStream): ByteArray {
 
 private fun encode(resized: Bitmap): ByteArray {
     return ByteArrayOutputStream().use {
-        check(resized.compress(Bitmap.CompressFormat.JPEG, QUALITY, it))
+        var quality = QUALITY
+        do {
+            it.reset()
+            check(resized.compress(Bitmap.CompressFormat.JPEG, quality, it))
+            quality -= QUALITY_STEP
+        } while (it.size() > MAX_JPEG && quality > 0)
+        check(it.size() <= MAX_JPEG)
         it.toByteArray()
     }
 }

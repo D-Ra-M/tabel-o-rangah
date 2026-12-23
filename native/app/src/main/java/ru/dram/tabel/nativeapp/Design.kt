@@ -1,5 +1,8 @@
 package ru.dram.tabel.nativeapp
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,13 +28,17 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -81,11 +88,18 @@ private val shapes = Shapes(
     extraLarge = RoundedCornerShape(26.dp),
 )
 private val base = Typography()
+private fun androidx.compose.ui.text.TextStyle.wrapped() =
+    copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
+
 private val type = base.copy(
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+    bodyLarge = base.bodyLarge.wrapped(),
+    bodyMedium = base.bodyMedium.wrapped(),
+    bodySmall = base.bodySmall.wrapped(),
+    titleSmall = base.titleSmall.wrapped(),
+    headlineMedium = base.headlineMedium.wrapped().copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+    titleLarge = base.titleLarge.wrapped().copy(fontWeight = FontWeight.Bold),
+    titleMedium = base.titleMedium.wrapped().copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = base.labelLarge.wrapped().copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
 )
 
 @Composable
@@ -151,7 +165,8 @@ internal fun Action(
     secondary: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp)
+    val presses = remember { MutableInteractionSource() }
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp).pressFeedback(presses)
     val body: @Composable RowScope.() -> Unit = {
         ActionMark(icon)
         content()
@@ -162,6 +177,7 @@ internal fun Action(
             modifier,
             enabled,
             shape = MaterialTheme.shapes.medium,
+            interactionSource = presses,
             colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                 contentColor = if (icon.name.endsWith("Delete")) {
                     MaterialTheme.colorScheme.error
@@ -176,7 +192,14 @@ internal fun Action(
             ) { androidx.compose.foundation.layout.Row(Modifier.weight(1f), content = content) }
         }
     } else {
-        Button(onClick, modifier, enabled, shape = MaterialTheme.shapes.large, content = body)
+        Button(
+            onClick,
+            modifier,
+            enabled,
+            shape = MaterialTheme.shapes.large,
+            interactionSource = presses,
+            content = body
+        )
     }
 }
 
@@ -197,4 +220,33 @@ private fun ActionMark(icon: ImageVector) {
     }
     val mark = Modifier.padding(end = 9.dp).size(22.dp)
     if (glyph == null) Icon(icon, null, mark) else Glyph(glyph, modifier = mark)
+}
+
+private const val PRESSED_SCALE = .96f
+private const val PRESS_TIME = 160
+
+@Composable
+internal fun Modifier.pressFeedback(source: MutableInteractionSource): Modifier {
+    val pressed = source.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (pressed.value) PRESSED_SCALE else 1f,
+        animationSpec = androidx.compose.animation.core.tween(PRESS_TIME),
+        label = "buttonScale"
+    )
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+@Composable
+internal fun PressIcon(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    val presses = remember { MutableInteractionSource() }
+    androidx.compose.material3.IconButton(
+        onClick = onClick,
+        modifier = Modifier.pressFeedback(presses),
+        enabled = enabled,
+        interactionSource = presses,
+        content = content
+    )
 }

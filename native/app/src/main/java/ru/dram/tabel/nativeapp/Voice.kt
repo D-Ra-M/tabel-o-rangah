@@ -72,5 +72,10 @@ internal fun Voice(result: (String) -> Unit) {
         } else {
             voiceError()
         }
-    }) { Glyph(if (voice == null) R.drawable.ic_mic else R.drawable.ic_close, if (voice == null) "Голос" else "Стоп") }
+    }) {
+        Glyph(
+            if (voice == null) R.drawable.ic_mic else R.drawable.ic_close,
+            label = if (voice == null) "Голос" else "Стоп"
+        )
+    }
 }

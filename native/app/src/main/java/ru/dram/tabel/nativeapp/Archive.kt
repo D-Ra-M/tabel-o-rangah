@@ -39,3 +39,19 @@ internal fun unpack(data: ByteArray, password: String): ByteArray {
     require(String(data, 0, 4) == "TB11")
     return cipher(password, data.copyOf(32), Cipher.DECRYPT_MODE).doFinal(data, 32, data.size - 32)
 }
+
+internal fun archiveProtected(stream: java.io.InputStream): Boolean {
+    val input = java.io.DataInputStream(stream)
+    val version = input.readInt()
+    val header = if (version == STREAM_VERSION || version == PAGED_VERSION) {
+        require(input.readInt() in 37..LIMIT)
+        input.readInt()
+    } else {
+        version
+    }
+    return when (header) {
+        0x54423130 -> false // TB10
+        0x54423131 -> true // TB11
+        else -> error("Неизвестный формат архива")
+    }
+}

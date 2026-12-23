@@ -54,4 +54,23 @@ class RankingTest {
         assertEquals(listOf(1, 2, 0, 0), ranked.map { it.medal })
         assertEquals(emptyList<Standing>(), rank(emptyList()))
     }
+
+    @Test
+    fun largeRankingMatchesReferenceIncludingZeroFirstAndExtremeWeights() {
+        val random = kotlin.random.Random(83)
+        val max = MAX_COUNT * POINT_LIMIT * Mark.entries.size
+        for (size in listOf(1000, 10000)) {
+            val rows = List(size) { i ->
+                if (i % 19 == 0) Result(0, random.nextInt(), true) else Result(1, random.nextInt(-50, 51), false)
+            } + listOf(
+                Result(1, -max, false), Result(1, max, false),
+                Result(1, Int.MIN_VALUE, false), Result(1, Int.MAX_VALUE, false)
+            )
+            val expected = rows.indices.sortedWith(
+                compareBy<Int> { rows[it].empty }.thenByDescending { rows[it].score }.thenBy { it }
+            )
+            assertEquals(expected, rank(rows).map { it.index })
+        }
+        assertEquals(1, rank(listOf(Result(0, 0, false))).single().place)
+    }
 }

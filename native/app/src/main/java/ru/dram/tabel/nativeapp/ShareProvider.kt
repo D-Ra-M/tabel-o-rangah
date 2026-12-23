@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.room.withTransaction
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
 import ru.dram.tabel.nativeapp.security.PrivateFiles
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
@@ -18,24 +20,43 @@ import java.util.UUID
 
 private const val JSON_TYPE = "application/json"
 
+internal suspend fun TabelDatabase.tableBytes(sheet: Sheet, files: PrivateFiles?, points: List<Int>): ByteArray {
+    val bytes = withTransaction {
+        val current = checkNotNull(library().sheet(sheet.id))
+        require(current.deletedAt == null && current.folderId == sheet.folderId)
+        document(current, files).put("points", JSONArray(points)).toString().toByteArray()
+    }
+    if (bytes.size > LIMIT) throw TransferFailure("«${sheet.name}» больше 6 МиБ. Попробуйте без фото.")
+    return bytes
+}
+
+internal fun uniqueJsonName(title: String, names: MutableSet<String>): String {
+    val name = title.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_")
+    var unique = name
+    var copy = 2
+    while (!names.add("$unique.json".lowercase())) unique = "$name (${copy++})"
+    return "$unique.json"
+}
+
 internal suspend fun Context.sendTables(db: TabelDatabase, sheets: List<Sheet>, photos: Boolean): Intent {
+    return sendTables(db, sheets, if (photos) sheets.map { it.id }.toSet() else emptySet())
+}
+
+internal suspend fun Context.sendTables(db: TabelDatabase, sheets: List<Sheet>, photos: Set<Long>): Intent {
     require(sheets.isNotEmpty())
-    val files = if (photos) PrivateFiles(this) else null
+    val files = PrivateFiles(this)
     val cache = PrivateFiles(this, temporary = true)
     cache.cleanup()
+    val prefs = catalog.data.first()
     val uris = ArrayList<Uri>()
-    sheets.forEachIndexed { index, sheet ->
-        val bytes = db.withTransaction {
-            val current = checkNotNull(db.library().sheet(sheet.id))
-            require(current.deletedAt == null && current.folderId == sheet.folderId)
-            db.document(current, files).toString().toByteArray()
-        }
-        require(bytes.size <= LIMIT)
-        val name = sheet.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_")
-        val prefix = if (sheets.size > 1) (index + 1).toString() + " " else ""
+    val names = mutableSetOf<String>()
+    sheets.forEach { sheet ->
+        val bytes = db.tableBytes(sheet, files.takeIf { sheet.id in photos }, prefs.points(sheet.id))
+        val unique = uniqueJsonName(sheet.name, names)
         uris.add(
             Uri.Builder().scheme("content").authority(packageName + ".share")
-                .appendPath(cache.put(bytes).toString()).appendPath(prefix + name + ".json").build()
+                .appendPath(cache.put(bytes).toString()).appendPath(unique)
+                .appendQueryParameter("bytes", bytes.size.toString()).build()
         )
     }
     val multiple = uris.size > 1
@@ -72,9 +93,12 @@ class ShareProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?
     ): MatrixCursor {
-        val fields = mapOf(OpenableColumns.DISPLAY_NAME to uri.lastPathSegment, OpenableColumns.SIZE to read(uri).size)
-        val columns = projection?.filter { it in fields } ?: fields.keys.toList()
-        return MatrixCursor(columns.toTypedArray()).apply { addRow(columns.map { fields[it] }) }
+        val supported = listOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val columns = projection?.filter { it in supported } ?: supported
+        val size by lazy { uri.getQueryParameter("bytes")?.toIntOrNull() ?: read(uri).size }
+        return MatrixCursor(columns.toTypedArray()).apply {
+            addRow(columns.map { if (it == OpenableColumns.SIZE) size else uri.lastPathSegment })
+        }
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

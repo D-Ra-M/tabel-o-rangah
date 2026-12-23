@@ -10,16 +10,17 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+internal const val PAGED_VERSION = 0x54423133
 internal const val STREAM_VERSION = 0x54423132
 
 // One random key per archive, wrapped by the password-protected header.
 // Record position determines the unique nonce and binds the order of the records.
-internal class Records(secret: ByteArray?) {
+internal class Records(secret: ByteArray?, private val version: Int = STREAM_VERSION) {
     private val key = secret?.let { SecretKeySpec(it, "AES") }
     private var sequence = 0L
 
     private fun transform(data: ByteArray, mode: Int): ByteArray {
-        val nonce = ByteBuffer.allocate(12).putInt(STREAM_VERSION).putLong(sequence++).array()
+        val nonce = ByteBuffer.allocate(12).putInt(version).putLong(sequence++).array()
         if (key == null) {
             val digest = MessageDigest.getInstance("SHA-256")
             digest.update(nonce)

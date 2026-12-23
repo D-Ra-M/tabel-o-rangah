@@ -9,16 +9,20 @@ logger=$!
 trap 'kill "$logger" 2>/dev/null || true' EXIT
 ./gradlew connectedDebugAndroidTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-for id in ru.dram.tabel ru.dram.tabel.nativeapp.dev; do
-    adb shell pm path "$id" | grep 'package:'
-    adb shell am start -W -n "$id/${id%.dev}.MainActivity" | grep "Status: ok"
+aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+TABEL_APP_ID=$("$aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+test -n "$TABEL_APP_ID"
+export TABEL_APP_ID
+for target in "ru.dram.tabel/ru.dram.tabel.MainActivity" "$TABEL_APP_ID/ru.dram.tabel.nativeapp.MainActivity"; do
+    adb shell pm path "${target%/*}" | grep 'package:'
+    adb shell am start -W -n "$target" | grep "Status: ok"
 done
 mkdir -p app/build/reports/screens
 adb logcat -d -s TabelBench:I > app/build/reports/storage-comparison.txt
 for mode in no yes; do
     adb shell cmd uimode night "$mode"
-    adb shell am force-stop ru.dram.tabel.nativeapp.dev
-    adb shell am start -W -n ru.dram.tabel.nativeapp.dev/ru.dram.tabel.nativeapp.MainActivity
+    adb shell am force-stop "$TABEL_APP_ID"
+    adb shell am start -W -n "$TABEL_APP_ID/ru.dram.tabel.nativeapp.MainActivity"
     for attempt in {1..15}; do
         adb shell uiautomator dump /sdcard/alpha.xml
         if adb exec-out cat /sdcard/alpha.xml | grep "Главная" >/dev/null; then
@@ -30,5 +34,5 @@ for mode in no yes; do
     test -s "app/build/reports/screens/night-$mode.png"
 done
 adb install -r app/build/outputs/apk/rc/app-rc.apk
-adb shell am start -W -n ru.dram.tabel.nativeapp.dev/ru.dram.tabel.nativeapp.MainActivity
+adb shell am start -W -n "$TABEL_APP_ID/ru.dram.tabel.nativeapp.MainActivity"
 python3 reference/restart.py

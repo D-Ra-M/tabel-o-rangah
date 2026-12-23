@@ -40,6 +40,29 @@ class DatabaseTest {
     }
 
     @Test
+    fun upgradeFromVideo11PreservesRowsLocksAndDrafts() = runBlocking {
+        migrations.createDatabase(filename, 4).use {
+            it.execSQL("INSERT INTO sheets(id,name,createdAt,updatedAt,position) VALUES(1,'A',1,2,0)")
+            it.execSQL("INSERT INTO participants(id,sheetId,name,position) VALUES(2,1,'B',0)")
+            it.execSQL("INSERT INTO grades VALUES(2,0,9,0,1,0,0,0,0)")
+            it.execSQL("INSERT INTO extra_locks VALUES(-1,'marker')")
+            it.execSQL(
+                "INSERT INTO drafts(participantId,baseRevision,five,four,three,two,one,late,absent) " +
+                    "VALUES(2,0,7,0,0,0,0,0,0)"
+            )
+        }
+        withDatabase { db ->
+            db.withTransaction {
+                assertTrue(db.pendingSettings().list().isEmpty())
+                assertEquals("marker", db.locks().extra(-1))
+                assertEquals(9, db.rows().grades(2).counts.five)
+                assertEquals(7, db.journal().pending(2)?.counts?.five)
+            }
+            db.verifyIntegrity()
+        }
+    }
+
+    @Test
     fun migrateWithoutLosingGrades() = runBlocking {
         migrations.createDatabase(filename, 1).use {
             it.execSQL("INSERT INTO sheets(id,name,createdAt,updatedAt,position) VALUES(1,'A',1,2,0)")
@@ -120,6 +143,29 @@ class DatabaseTest {
     }
 
     @Test
+    fun automaticExpiryIncludesProtectedDescendantsOfOldTrash() = runBlocking {
+        withDatabase { db ->
+            val catalog = Library(db)
+            val root = catalog.createFolder("Школа")
+            val child = catalog.createFolder("Класс", root)
+            val sheet = catalog.createSheet("Оценки", child)
+            db.withTransaction {
+                db.locks().add(FolderLock(child, "marker"))
+                db.locks().insertExtra(ExtraLock(-sheet, "marker"))
+            }
+            catalog.trash(Selection(setOf(root)), 1)
+            val deadline = TimeUnit.DAYS.toMillis(30) + 1
+            catalog.cleanup(deadline - 1)
+            assertEquals(child, db.library().sheet(sheet)?.folderId)
+            catalog.cleanup(deadline)
+            assertNull(db.library().folder(root))
+            assertNull(db.library().folder(child))
+            assertNull(db.library().sheet(sheet))
+            db.verifyIntegrity()
+        }
+    }
+
+    @Test
     fun trashRestoreAndCascade() = runBlocking {
         withDatabase { db ->
             val catalog = Library(db)
@@ -154,6 +200,8 @@ class DatabaseTest {
             val catalog = db.catalogRows()
             assertEquals(4, catalog.size(sheet))
             assertEquals(listOf("Row 2", "Row 1", "Row 3"), catalog.leaders(sheet).map { it.name })
+            assertEquals(4, catalog.sizes(listOf(sheet)).single().total)
+            assertEquals("Row 0", catalog.leaders(sheet, f = 20).first().name)
         }
     }
 

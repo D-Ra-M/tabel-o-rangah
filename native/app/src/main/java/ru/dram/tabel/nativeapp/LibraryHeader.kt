@@ -11,16 +11,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+@Composable
+private fun windowHeightDp(): Int {
+    val pixels = LocalWindowInfo.current.containerSize.height
+    return with(LocalDensity.current) { pixels.toDp().value.toInt() }
+}
 
 private fun quantity(n: Int, one: String, few: String, many: String): String {
     val word = when {
@@ -34,7 +40,7 @@ private fun quantity(n: Int, one: String, few: String, many: String): String {
 
 @Composable
 internal fun Hero(page: Directory, ui: Browser) {
-    val height = LocalConfiguration.current.screenHeightDp
+    val height = windowHeightDp()
     val term = ui.query.orEmpty().trim()
     if (height < 470 || ui.query != null) return
     val folders = page.folders.count { it.name.contains(term, true) }
@@ -52,7 +58,7 @@ internal fun Hero(page: Directory, ui: Browser) {
         Text(
             if (ui.selected.isEmpty()) page.title else "Выбрано: " + ui.selected.size,
             style = MaterialTheme.typography.headlineMedium,
-            fontSize = 29.sp,
+            fontSize = 31.sp,
             textAlign = TextAlign.Center,
             maxLines = 2
         )
@@ -61,39 +67,56 @@ internal fun Hero(page: Directory, ui: Browser) {
 }
 
 @Composable
-internal fun Header(model: CatalogModel, ui: Browser, back: Boolean, navigate: () -> Unit, menu: () -> Unit) {
+internal fun Header(
+    model: CatalogModel,
+    ui: Browser,
+    navigate: (() -> Unit)?,
+    menu: () -> Unit,
+    compact: Boolean,
+) {
     val page = model.directory
-    Hero(page, ui)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = menu) { Glyph(R.drawable.ic_menu, "Меню") }
-        if (LocalConfiguration.current.screenHeightDp < 470 && ui.query == null) {
-            Text(page.title, Modifier.weight(1f), maxLines = 1)
+        PressIcon(onClick = {
+            ui.query = null
+            menu()
+        }) { Glyph(R.drawable.ic_menu, label = "Меню") }
+        if ((compact || windowHeightDp() < 470) && ui.query == null) {
+            Text(page.title, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleLarge)
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (back) IconButton(onClick = navigate) { Glyph(R.drawable.ic_back, "Назад") }
-        if (!page.bin) IconButton(onClick = { ui.name(true) }) { Glyph(R.drawable.ic_new_folder, "Создать папку") }
-        IconButton(onClick = { ui.query = if (ui.query == null) "" else null }) {
-            Glyph(R.drawable.ic_search, "Поиск")
+        if (navigate != null) PressIcon(onClick = navigate) { Glyph(R.drawable.ic_back, label = "Назад") }
+        if (page.folder != null) {
+            PressIcon(onClick = { model.open(null) }) { Glyph(R.drawable.ic_home, label = "На главную") }
+        }
+        if (!page.bin) {
+            PressIcon(onClick = { ui.name(true) }) {
+                Glyph(R.drawable.ic_new_folder, label = "Создать папку")
+            }
+        }
+        PressIcon(onClick = {
+            ui.everywhere = page.folder == null
+            ui.query = if (ui.query == null) "" else null
+        }) {
+            Glyph(R.drawable.ic_search, label = "Поиск")
         }
         Exchange(model, ui)
     }
     ui.query?.let {
-        FormField(
-            it,
-            { ui.query = it },
-            trailingIcon = { Voice { ui.query = it } },
-            placeholder = { Text("Поиск по названию") }
-        )
+        SearchField(ui, page)
     }
 }
 
 @Composable
 internal fun CreateButton(model: CatalogModel, ui: Browser) {
+    val presses = androidx.compose.runtime.remember {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
         Button(
             { ui.name(false) },
-            Modifier.height(55.dp),
+            Modifier.height(55.dp).pressFeedback(presses),
+            interactionSource = presses,
             enabled = !model.busy,
             shape = RoundedCornerShape(23.dp)
         ) {

@@ -1,10 +1,11 @@
 """Android emulator only. Confirm a saved result survives process death."""
 from pathlib import Path
+import os
 import re
 import subprocess
 from xml.etree import ElementTree
 
-APP = 'ru.dram.tabel.nativeapp.dev'
+APP = os.environ['TABEL_APP_ID']
 
 
 def adb(*args):

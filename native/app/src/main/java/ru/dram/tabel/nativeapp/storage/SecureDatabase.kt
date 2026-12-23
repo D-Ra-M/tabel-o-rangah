@@ -59,7 +59,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
             check(
                 sqlite.query(
                     "PRAGMA legacy.user_version"
-                ).use { it.moveToFirst() && it.getInt(0) in 2..SNAPSHOT_SCHEMA }
+                ).use { it.moveToFirst() && it.getInt(0) in 2..LOCK_SCHEMA }
             )
             copyTables(sqlite)
             sqlite.execSQL("DETACH DATABASE legacy")
@@ -74,10 +74,14 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
         db.beginTransaction()
         try {
             db.execSQL("PRAGMA defer_foreign_keys=ON")
-            val current = db.query(
-                "PRAGMA legacy.user_version"
-            ).use { it.moveToFirst() && it.getInt(0) == SNAPSHOT_SCHEMA }
-            for (table in if (current) TABLES + "Snapshot" else TABLES) {
+            val version = db.query("PRAGMA legacy.user_version").use {
+                check(it.moveToFirst())
+                it.getInt(0)
+            }
+            val tables = TABLES.toMutableList()
+            if (version >= SNAPSHOT_SCHEMA) tables.add("Snapshot")
+            if (version >= LOCK_SCHEMA) tables.add("extra_locks")
+            for (table in tables) {
                 db.execSQL("INSERT INTO main.$table SELECT * FROM legacy.$table")
                 db.query("SELECT * FROM legacy.$table EXCEPT SELECT * FROM main.$table LIMIT 1").use {
                     check(!it.moveToFirst())
@@ -95,6 +99,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
     }
 
     private companion object {
+        const val LOCK_SCHEMA = 4
         const val SNAPSHOT_SCHEMA = 3
         val TABLES =
             listOf("folders", "sheets", "participants", "grades", "photos", "folder_locks", "drafts", "history")

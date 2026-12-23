@@ -14,14 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,19 +48,47 @@ internal val palette = listOf(
     0xFF83E3D3, 0xFFED65AB, 0xFFEA5656, 0xFFF47932, 0xFFE9BB47,
     0xFF85BD43, 0xFF22B8A7, 0xFF92D8FF, 0xFF7097FF, 0xFF8166E3,
     0xFFC68AE9, 0xFFB68D75, 0xFF97A8B8, 0xFF328EB5, 0xFF375FC9,
-    0xFF654DB6, 0xFFAA52BC, 0xFF94604B, 0xFF66798E,
+    0xFF654DB6, 0xFFAA52BC, 0xFF94604B, 0xFF66798E, 0xFF21877D,
 ).map { Color(it) }
 
-internal enum class Popup { View, Sort, Actions, Versions, Name, Move, Trash, Erase }
+internal enum class Popup { View, Sort, Actions, Export, Versions, Name, Move, Trash, Erase }
 
 internal class Browser {
+    val drag = TileDrag()
+    val menuState = mutableStateOf(false)
+    var pendingErase by mutableStateOf<Set<Long>?>(null)
     var selected by mutableStateOf(emptySet<Long>())
     var popup by mutableStateOf<Popup?>(null)
     var target by mutableStateOf<Item?>(null)
     var folder by mutableStateOf(false)
+    var results by mutableStateOf<Directory?>(null)
+    var everywhere by mutableStateOf(false)
+    var sharing by mutableStateOf<List<CardData>?>(null)
     var query by mutableStateOf<String?>(null)
 
+    fun canGoBack(page: Directory) = page.folder != null || page.bin || selected.isNotEmpty() || query != null
+
+    fun actionIds() = pendingErase ?: target?.let { setOf(it.id) } ?: selected
+
+    fun dismissMenu() {
+        pendingErase = null
+        popup = null
+        target = null
+        menuState.value = false
+    }
+
+    val nestedDelete get() = pendingErase != null || target != null
+
+    fun cancelDelete() {
+        if (pendingErase != null) {
+            pendingErase = null
+            menuState.value = true
+        }
+        popup = target?.let { Popup.Actions }
+    }
+
     fun clear() {
+        pendingErase = null
         selected = emptySet()
         popup = null
         target = null
@@ -72,6 +99,7 @@ internal class Browser {
     }
 
     fun name(isFolder: Boolean, item: Item? = null) {
+        query = null
         target = item
         folder = isFolder
         popup = Popup.Name
@@ -81,34 +109,47 @@ internal class Browser {
 @Composable
 internal fun CatalogDialog(model: CatalogModel, ui: Browser, prefs: Preferences) {
     val page = model.directory
-    val close = { ui.popup = null }
+    val close = { ui.popup = ui.target?.let { Popup.Actions } }
+    val ids = ui.actionIds()
     when (ui.popup) {
-        Popup.View, Popup.Sort -> DisplayDialog(ui.popup == Popup.View, prefs, model, close)
+        Popup.View, Popup.Sort -> DisplayDialog(ui, prefs, model)
         Popup.Name -> NameDialog(ui, model, close)
         Popup.Actions -> Actions(model, ui)
-        Popup.Versions -> Versions(model, checkNotNull(ui.target?.card).sheet, ui::clear)
-        Popup.Move -> Destination(page.tree, ui.selected, close) { id, name ->
-            model.change(ui.selected, Operation.Move, id, name)
+        Popup.Export -> SaveTable(model, ui, close)
+        Popup.Versions -> Versions(model, checkNotNull(ui.target?.card).sheet, close, ui::clear)
+        Popup.Move -> Destination(
+            page.tree.filterNot { it.id in ids },
+            model.gate,
+            close,
+            ui::dismissMenu
+        ) { id, name ->
+            model.change(ids, Operation.Move, id, name)
             ui.clear()
         }
         Popup.Trash, Popup.Erase -> {
+            val nested = ui.nestedDelete
             val erase = ui.popup == Popup.Erase
             SheetPanel(
-                onDismissRequest = close,
-                title = { Text(if (erase) "Удалить навсегда?" else "Переместить в корзину?") },
+                onDismissRequest = ui::dismissMenu,
+                back = if (nested) ui::cancelDelete else null,
+                title = { Text(if (erase) "Удалить навсегда?" else "Переместить в корзину") },
                 text = {
-                    Text(
-                        "Выбрано ${ui.selected.size}. " +
-                            if (erase) "Восстановить содержимое нельзя." else "Восстановление доступно 30 дней."
+                    InfoCard(
+                        "Выбрано ${ids.size}. " +
+                            if (erase) {
+                                "Восстановить содержимое нельзя."
+                            } else {
+                                "Через 30 дней удаляется всё, включая защищённые данные."
+                            }
                     )
                 },
                 confirmButton = {
                     FormButton(icon = R.drawable.ic_trash, onClick = {
-                        model.change(ui.selected, if (erase) Operation.Erase else Operation.Trash)
+                        model.change(ids, if (erase) Operation.Erase else Operation.Trash)
                         ui.clear()
                     }) { Text("Удалить") }
                 },
-                dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
+                dismissButton = { FormButton(onClick = ui::dismissMenu, icon = R.drawable.ic_close) { Text("Отмена") } }
             )
         }
         null -> Unit
@@ -124,12 +165,16 @@ private fun Actions(model: CatalogModel, ui: Browser) {
         confirmButton = {},
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Action({
-                    ui.toggle(item.id)
-                    ui.popup = null
-                }, Icons.Default.Check, secondary = true) { Text("Выбрать") }
-                FolderSecurity(item, model, ui)
+                if (model.gate.closed(item.id)) {
+                    MenuLine(R.drawable.ic_unlock, "Открыть") {
+                        ui.clear()
+                        if (item.card != null) model.show(item.card.sheet) else model.open(item.id)
+                    }
+                    FolderSecurity(item, model, ui)
+                    return@Column
+                }
                 if (model.directory.bin) {
+                    FolderSecurity(item, model, ui)
                     Action(
                         {
                             model.change(setOf(item.id), Operation.Restore)
@@ -149,17 +194,19 @@ private fun Actions(model: CatalogModel, ui: Browser) {
                     Action({ ui.name(item.folder != null, item) }, Icons.Default.Edit, secondary = true) {
                         Text("Переименовать")
                     }
-                    Action(
-                        {
-                            ui.selected = setOf(item.id)
-                            ui.popup = Popup.Move
-                        },
-                        Icons.AutoMirrored.Filled.Send,
-                        secondary = true
-                    ) { Text("Переместить") }
+                    MenuLine(R.drawable.ic_folder, "Переместить") {
+                        ui.popup = Popup.Move
+                    }
+                    if (item.card != null) {
+                        MenuLine(R.drawable.ic_share, "Поделиться") {
+                            ui.sharing = listOf(item.card)
+                            ui.popup = null
+                        }
+                        MenuLine(R.drawable.ic_backup, "Сохранить на телефон") { ui.popup = Popup.Export }
+                    }
                 }
+                if (!model.directory.bin) FolderSecurity(item, model, ui)
                 Action({
-                    ui.selected = setOf(item.id)
                     ui.popup = if (model.directory.bin) Popup.Erase else Popup.Trash
                 }, Icons.Default.Delete, secondary = true) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }
@@ -168,51 +215,41 @@ private fun Actions(model: CatalogModel, ui: Browser) {
 }
 
 @Composable
-private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel, close: () -> Unit) {
+private fun DisplayDialog(ui: Browser, initial: Preferences, model: CatalogModel) {
+    val view = ui.popup == Popup.View
+    val draft = remember { DisplayDraft(initial) }
+    val prefs = draft.prefs
     val key = if (view) "viewTab" else "sortTab"
     val folder = prefs.value(key) == 1
-    val current = prefs.layout(folder)
     SheetPanel(
-        onDismissRequest = close,
+        onDismissRequest = ui::dismissMenu,
         title = { Text(if (view) "Вид" else "Сортировка") },
-        confirmButton = { FormButton(onClick = close) { Text("Готово") } },
+        confirmButton = {
+            FormButton(onClick = {
+                model.applyDisplay(draft.changes)
+                ui.dismissMenu()
+            }) { Text("Готово") }
+        },
+        back = {
+            ui.popup = null
+            ui.menuState.value = true
+        },
+        dismissButton = { FormButton(ui::dismissMenu, icon = R.drawable.ic_close) { Text("Отмена") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large).padding(4.dp)
-                ) {
-                    listOf("Таблицы", "Папки").forEachIndexed { index, label ->
-                        val colors = MaterialTheme.colorScheme
-                        val active = prefs.value(key) == index
-                        Surface(
-                            selected = active,
-                            onClick = { model.setting(key, index) },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.large,
-                            color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent
-                        ) {
-                            Text(
-                                label,
-                                Modifier.padding(vertical = 14.dp),
-                                color = if (active) colors.primary else colors.onSurfaceVariant,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                    }
-                }
-                if (view) {
-                    listOf("Список", "Сетка").forEachIndexed { index, name ->
-                        Choice(name, current.grid == (index == 1)) { model.setting("grid$folder", index) }
-                    }
-                } else {
-                    Order.entries.filterNot { folder && it == Order.Updated }.forEach { order ->
-                        Choice(order.label, current.order == order) { model.setting("sort$folder", order.ordinal) }
-                    }
-                    if (current.order != Order.Manual) {
-                        Choice("Обратный порядок", current.reverse) {
-                            model.setting("reverse$folder", if (current.reverse) 0 else 1)
+                DisplayTabs(draft, key)
+                androidx.compose.animation.Crossfade(folder, label = "options") { folders ->
+                    Column {
+                        val parent = model.directory.folder?.id
+                        val layout = prefs.layout(folders, parent)
+                        if (view) {
+                            listOf("Список", "Сетка").forEachIndexed { index, name ->
+                                Choice(name, layout.grid == (index == 1)) {
+                                    draft.setting(gridKey(folders, parent), index)
+                                }
+                            }
+                        } else {
+                            SortOptions(folders, layout, draft)
                         }
                     }
                 }
@@ -222,7 +259,34 @@ private fun DisplayDialog(view: Boolean, prefs: Preferences, model: CatalogModel
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
+private fun SortOptions(folder: Boolean, current: Layout, draft: DisplayDraft) {
+    Order.entries.filterNot { it == Order.Manual }.forEach { order ->
+        val active = current.order == order
+        val direction = when {
+            order == Order.Name -> if (current.reverse) "Я → А" else "А → Я"
+            current.reverse -> "Старые ↑"
+            else -> "Новые ↓"
+        }
+        val toggle: @Composable () -> Unit = {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { draft.setting("reverse$folder", if (current.reverse) 0 else 1) }
+            ) { Text(direction, style = MaterialTheme.typography.labelMedium) }
+        }
+        Choice(order.label, active, if (active) toggle else null) {
+            draft.setting("sort$folder", order.ordinal)
+        }
+    }
+    if (!folder && current.order in listOf(Order.Created, Order.Updated)) {
+        val grouped = draft.prefs.value("ungroup") == 0
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Группировать по дням", Modifier.weight(1f).padding(10.dp))
+            androidx.compose.material3.Switch(grouped, { draft.setting("ungroup", if (it) 0 else 1) })
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, end: (@Composable () -> Unit)? = null, click: () -> Unit) {
     Surface(
         onClick = click,
         shape = MaterialTheme.shapes.medium,
@@ -243,6 +307,7 @@ private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            end?.invoke()
         }
     }
 }
@@ -250,18 +315,24 @@ private fun Choice(label: String, selected: Boolean, click: () -> Unit) {
 @Composable
 private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
     val item = ui.target
-    var name by remember { mutableStateOf(item?.name.orEmpty()) }
-    var color by remember { mutableIntStateOf(item?.folder?.color ?: 0) }
+    var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
+    var color by rememberSaveable { mutableIntStateOf(item?.folder?.color ?: 0) }
     val title = when {
         ui.folder -> "Название папки"
         else -> "Название таблицы"
     }
     SheetPanel(
-        onDismissRequest = close,
+        top = ui.folder && item == null,
+        back = if (ui.target != null) close else null,
+        onDismissRequest = ui::dismissMenu,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                FormField(name, { if (it.length <= NAME_LIMIT) name = it })
+                FormField(
+                    name,
+                    { if (it.length <= NAME_LIMIT) name = it },
+                    trailingIcon = { Voice { name = it.take(NAME_LIMIT) } }
+                )
                 if (ui.folder) Palette(color) { color = it }
             }
         },
@@ -272,7 +343,7 @@ private fun NameDialog(ui: Browser, model: CatalogModel, close: () -> Unit) {
                 ui.clear()
             }) { Text("Сохранить") }
         },
-        dismissButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
+        dismissButton = { FormButton(onClick = ui::dismissMenu, icon = R.drawable.ic_close) { Text("Отмена") } }
     )
 }
 
@@ -290,7 +361,7 @@ private fun Palette(selected: Int, choose: (Int) -> Unit) {
                     if (more) expanded = true else choose(index)
                 }) {
                     if (more) {
-                        Glyph(R.drawable.ic_more, "Все цвета")
+                        Glyph(R.drawable.ic_more, label = "Все цвета")
                     } else {
                         Icon(
                             Icons.Default.Check,
@@ -306,8 +377,14 @@ private fun Palette(selected: Int, choose: (Int) -> Unit) {
 }
 
 @Composable
-internal fun Tree(tree: List<Folder>, excluded: Set<Long>, modifier: Modifier, open: (Long?) -> Unit) {
-    val children = remember(tree, excluded) { tree.filterNot { it.id in excluded }.groupBy { it.parentId } }
+internal fun Tree(
+    tree: List<Folder>,
+    modifier: Modifier,
+    marked: Long? = -1L,
+    gate: FolderGate? = null,
+    open: (Long?) -> Unit
+) {
+    val children = remember(tree) { tree.groupBy { it.parentId } }
     var expanded by remember { mutableStateOf(emptySet<Long>()) }
     val visible = remember(children, expanded) {
         val stack = ArrayDeque(children[null].orEmpty().reversed().map { it to 0 })
@@ -324,16 +401,17 @@ internal fun Tree(tree: List<Folder>, excluded: Set<Long>, modifier: Modifier, o
         }
     }
     LazyColumn(modifier) {
-        item { Action({ open(null) }, Icons.Default.Home, secondary = true) { Text("Главная") } }
         items(visible, key = { it.first.id }) { (folder, depth) ->
             Row(
                 Modifier.padding(start = (depth.coerceAtMost(SWATCHES) * 12).dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(onClick = { open(folder.id) }, modifier = Modifier.weight(1f), color = Color.Transparent) {
+                val choose = { gate?.select(folder.id) { open(folder.id) } ?: open(folder.id) }
+                Surface(onClick = choose, modifier = Modifier.weight(1f), color = Color.Transparent) {
                     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.folder), null, tint = palette[folder.color])
-                        Text(folder.name, Modifier.padding(start = 8.dp))
+                        FolderArt(folder, false, gate?.closed(folder.id) == true)
+                        Text(folder.name, Modifier.weight(1f).padding(start = 8.dp))
+                        if (marked == folder.id) Glyph(R.drawable.ic_check, label = "Выбрано")
                     }
                 }
                 if (children.containsKey(folder.id)) {
@@ -351,11 +429,19 @@ internal fun Tree(tree: List<Folder>, excluded: Set<Long>, modifier: Modifier, o
 }
 
 @Composable
-private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, move: (Long?, String?) -> Unit) {
-    var create by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+private fun Destination(
+    tree: List<Folder>,
+    gate: FolderGate,
+    close: () -> Unit,
+    dismiss: () -> Unit,
+    move: (Long?, String?) -> Unit
+) {
+    var marked by rememberSaveable { mutableStateOf<Long?>(-1L) }
+    var create by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
     SheetPanel(
-        onDismissRequest = close,
+        onDismissRequest = dismiss,
+        back = { if (create) create = false else close() },
         title = { Text("Куда переместить") },
         text = {
             Column {
@@ -369,29 +455,40 @@ private fun Destination(tree: List<Folder>, ids: Set<Long>, close: () -> Unit, m
                         { if (it.length <= NAME_LIMIT) name = it },
                         placeholder = { Text("Название новой папки") },
                     )
-                    Text("Выберите родительскую папку")
                 }
-                Tree(tree, ids, Modifier.weight(1f, fill = false)) {
-                    if (!create || name.isNotBlank()) move(it, if (create) name.trim() else null)
+                Action({ marked = destination(marked, null) }, Icons.Default.Home, secondary = true) {
+                    Text("Главная", Modifier.weight(1f))
+                    if (marked == null) Glyph(R.drawable.ic_check, label = "Выбрано")
+                }
+                Tree(tree, Modifier.weight(1f, fill = false), marked, gate) {
+                    marked = destination(marked, it)
                 }
             }
         },
-        confirmButton = { FormButton(onClick = close, icon = R.drawable.ic_close) { Text("Отмена") } }
+        dismissButton = { FormButton(onClick = dismiss, icon = R.drawable.ic_close) { Text("Отмена") } },
+        confirmButton = {
+            FormButton(
+                enabled = marked != -1L && (!create || name.isNotBlank()),
+                onClick = { move(marked, if (create) name.trim() else null) }
+            ) { Text(if (create) "Создать" else "Переместить") }
+        }
     )
 }
 
 @Composable
 private fun FolderSecurity(item: Item, model: CatalogModel, ui: Browser) {
-    item.folder?.let { folder ->
-        val locked = model.directory.locks.any { it.id == folder.id }
-        if (!model.directory.bin || locked) {
-            Action({
-                ui.clear()
-                val action = if (locked) GateAction.Remove else GateAction.Create
-                model.gate.request = Challenge(folder, action)
-            }, Icons.Default.Lock, secondary = true) {
-                Text(if (locked) "Снять пароль" else "Установить пароль")
+    val folder = item.folder ?: ru.dram.tabel.nativeapp.storage.Folder(item.name, id = item.id)
+    val locked = model.directory.locks.any { it.id == item.id }
+    if (!model.directory.bin || locked) {
+        fun start(action: GateAction) {
+            ui.clear()
+            model.gate.request = Challenge(folder, action) {
+                ui.target = item
+                ui.popup = Popup.Actions
             }
+        }
+        MenuLine(R.drawable.ic_lock, if (locked) "Пароль" else "Установить пароль") {
+            start(if (locked) GateAction.Manage else GateAction.Create)
         }
     }
 }

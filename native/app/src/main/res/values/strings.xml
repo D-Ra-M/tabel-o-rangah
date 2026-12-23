@@ -1,9 +1,5 @@
 <resources>
     <string name="app_name">Табель о рангах</string>
-    <string name="title">Табель о рангах</string>
-    <string name="version">1.0 · RC 3</string>
-    <string name="empty">Учебная таблица</string>
-    <string name="try_rating">Открыть рейтинг</string>
     <string name="demo">Пример рейтинга</string>
     <string name="loading">Загрузка…</string>
     <string name="saving">Сохранение…</string>

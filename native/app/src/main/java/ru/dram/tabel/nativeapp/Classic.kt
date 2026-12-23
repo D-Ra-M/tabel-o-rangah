@@ -3,6 +3,7 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -27,7 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun Glyph(id: Int, label: String? = null, modifier: Modifier = Modifier) {
+internal fun Glyph(id: Int, modifier: Modifier = Modifier, label: String? = null) {
     Icon(painterResource(id), label, modifier)
 }
 
@@ -50,40 +52,68 @@ internal fun EmptyNotice(id: Int, label: String) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
 @Composable
 internal fun SheetPanel(
     onDismissRequest: () -> Unit,
     title: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit,
     text: @Composable () -> Unit,
-    dismissButton: (@Composable () -> Unit)? = null
+    dismissButton: (@Composable () -> Unit)? = null,
+    top: Boolean = false,
+    back: (() -> Unit)? = null,
+    canHide: () -> Boolean = { true }
 ) {
+    val body: @Composable () -> Unit = {
+        NoticeLayer()
+        PanelContents(onDismissRequest, {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (back != null) IconButton(back) { Glyph(R.drawable.ic_back, label = "Назад") }
+                title()
+            }
+        }, confirmButton, text, dismissButton)
+    }
+    if (top) return TopPanel(onDismissRequest, body)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetMaxWidth = 540.dp,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || canHide() }
+        ),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).padding(start = 10.dp)) {
-                    androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.titleLarge, title)
-                }
-                IconButton(onDismissRequest) { Glyph(R.drawable.ic_close, "Закрыть") }
+        body()
+    }
+}
+
+@Composable
+private fun PanelContents(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)?
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.titleLarge, title)
             }
-            Box(Modifier.weight(1f, fill = false).padding(vertical = 10.dp)) { text() }
-            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f && dismissButton != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    confirmButton()
-                    dismissButton()
+            IconButton(onDismissRequest) { Glyph(R.drawable.ic_close, label = "Закрыть") }
+        }
+        Box(Modifier.weight(1f, fill = false).padding(vertical = 10.dp)) { text() }
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f && dismissButton != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                confirmButton()
+                dismissButton()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (dismissButton != null) {
+                    Box(Modifier.weight(1f)) { dismissButton() }
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (dismissButton != null) {
-                        Box(Modifier.weight(1f)) { dismissButton() }
-                    }
-                    Box(Modifier.weight(1f)) { confirmButton() }
-                }
+                Box(Modifier.weight(1f)) { confirmButton() }
             }
         }
     }
@@ -91,10 +121,12 @@ internal fun SheetPanel(
 
 @Composable
 internal fun MenuLine(icon: Int, label: String, enabled: Boolean = true, click: () -> Unit) {
+    val presses = remember { MutableInteractionSource() }
     TextButton(
         onClick = click,
+        interactionSource = presses,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).pressFeedback(presses),
         shape = MaterialTheme.shapes.medium
     ) {
         Glyph(icon, modifier = Modifier.padding(end = 14.dp))
