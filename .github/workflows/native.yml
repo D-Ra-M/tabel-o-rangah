@@ -1,10 +1,10 @@
 name: Android native
 on:
   push:
-    branches: [develop-1.0, main]
-    paths: ['native/**', 'assets/js/logic.js', '.github/workflows/native.yml']
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml']
   pull_request:
-    paths: ['native/**', 'assets/js/logic.js', '.github/workflows/native.yml']
+    paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
 
 permissions:
@@ -16,12 +16,6 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Restore compatibility fixture
-        run: |
-          mkdir -p downloads
-          git show v3.7:downloads/Tabel-3.7.apk > downloads/Tabel-3.7.apk
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

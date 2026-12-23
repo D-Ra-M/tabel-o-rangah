@@ -59,7 +59,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
             check(
                 sqlite.query(
                     "PRAGMA legacy.user_version"
-                ).use { it.moveToFirst() && it.getInt(0) in 2..LOCK_SCHEMA }
+                ).use { it.moveToFirst() && it.getInt(0) in 2..SETTINGS_SCHEMA }
             )
             copyTables(sqlite)
             sqlite.execSQL("DETACH DATABASE legacy")
@@ -81,6 +81,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
             val tables = TABLES.toMutableList()
             if (version >= SNAPSHOT_SCHEMA) tables.add("Snapshot")
             if (version >= LOCK_SCHEMA) tables.add("extra_locks")
+            if (version >= SETTINGS_SCHEMA) tables.add("PendingSetting")
             for (table in tables) {
                 db.execSQL("INSERT INTO main.$table SELECT * FROM legacy.$table")
                 db.query("SELECT * FROM legacy.$table EXCEPT SELECT * FROM main.$table LIMIT 1").use {
@@ -99,6 +100,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
     }
 
     private companion object {
+        const val SETTINGS_SCHEMA = 5
         const val LOCK_SCHEMA = 4
         const val SNAPSHOT_SCHEMA = 3
         val TABLES =

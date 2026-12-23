@@ -1,7 +1,5 @@
 # Android 1.0 · контрольный список разработки
 
-Для сравнения с прежним приложением выполните из корня репозитория
-`mkdir -p downloads && git show v3.7:downloads/Tabel-3.7.apk > downloads/Tabel-3.7.apk`.
 Рабочая сборка использует пакет `ru.dram.tabel.nativeapp.video` для обновления поверх тестовых сборок.
 
 [План разработки Android 1.0](ROADMAP.md) · [Исходное сообщение](ROADMAP-original.txt)
@@ -98,7 +96,7 @@ SecurityTest проверяет обновление с открытой баз�
 
 Проект не включает WebView, ресурсы сайта, импорт из IndexedDB или интернет-разрешение.
 
-В GitHub Actions запускаются Android Lint, Detekt с проверкой форматирования, модульные тесты, проверка APK и тесты Compose на эмуляторе API 35. Сценарий reference/device.sh проверяет установку рядом с эталоном и снимает стартовый экран в двух системных темах. Запускайте этот сценарий только на отдельном эмуляторе, поскольку он меняет системную тему.
+В GitHub Actions запускаются Android Lint, Detekt с проверкой форматирования, модульные тесты, проверка APK и тесты Compose на эмуляторе API 35. Сценарий reference/device.sh устанавливает приложение и снимает стартовый экран в двух системных темах. Запускайте этот сценарий только на отдельном эмуляторе, поскольку он меняет системную тему.
 
 
 ## Этап 0. Изоляция
@@ -113,7 +111,7 @@ SecurityTest проверяет обновление с открытой баз�
 
 [Конфигурация](version.properties) предназначена для Gradle на этапе 2. Формировать адрес провайдера обмена из applicationId, отдельно обозначить тестовую иконку и имя. Для 1.0 создать собственный ключ выпуска перед публикацией. Не добавлять ключи и пароли в Git. Проверять миграции Room начиная с первой схемы 1.0.
 
-После первой сборки выполнить `python native/reference/check.py путь-к-debug.apk` с aapt в PATH. На чистом эмуляторе установить оба APK, открыть каждое приложение, создать в каждом одноимённую таблицу с разными строками, перезапустить оба и сверить независимость данных. Убедиться, что отправка файлов из каждой версии открывает верный документ. Проверка одноимённых таблиц ожидает реализации редактора.
+После первой сборки выполнить `python native/reference/check.py путь-к-debug.apk` с aapt в PATH. Для сравнения взять APK 3.7 из тега v3.7. На чистом эмуляторе установить оба APK, открыть каждое приложение, создать в каждом одноимённую таблицу с разными строками, перезапустить оба и сверить независимость данных. Убедиться, что отправка файлов из каждой версии открывает верный документ. Проверка одноимённых таблиц ожидает реализации редактора.
 
 ## Этап 1. Сценарии приёмки
 
@@ -173,71 +171,15 @@ SecurityTest проверяет обновление с открытой баз�
 
 ## Воспроизведение проверок
 
-Выполнять из корня репозитория. Нужны Node.js, Python 3 с Pillow и Playwright, Chromium и Android Build Tools в PATH. Для системного Chromium задать CHROMIUM_PATH. Для генератора использовать новый каталог вне проекта.
+Выполнять из корня репозитория. Нужны Node.js, Python 3 с Pillow и Android Build Tools в PATH. Для генератора использовать новый каталог вне проекта.
 
 ```sh
-python native/reference/check.py
+python native/reference/check.py путь-к-debug.apk
 node native/reference/golden.cjs | diff - native/reference/golden.json
 python native/reference/fixtures.py /tmp/tabel-fixtures
-python native/reference/screens.py downloads/Tabel-3.7.apk
-for suite in smoke history transfer regression; do
-  python "tests/android/$suite.py" downloads/Tabel-3.7.apk || exit 1
-done
-python tests/android/regression.py downloads/Tabel-3.7.apk --imports
 ```
 
-[Результаты 28 проверок 3.7](reference/results.txt) получены в Chromium с имитацией системных вызовов. Реальный Keystore, голос, системный выбор файлов, совместная установка, измерения памяти Android и проверка WhatsApp остаются для устройства. Снимки зависят от даты, шрифтов и версии Chromium.
-
 Генератор создаёт наборы с 0, 50, 500, 1 000, 5 000 и 10 000 участниками, отдельную таблицу на 1 000 строк с фото и четыре ошибочных файла. Проверены генерация и обратное чтение JSON. Нагрузочный прогон этих наборов в 1.0 предстоит после реализации.
-
-## Галерея 3.7
-
-
-<a href="reference/screens/empty.png"><img width="195" alt="Пустая библиотека" src="reference/screens/empty.png"></a>
-<a href="reference/screens/home.png"><img width="195" alt="Главная" src="reference/screens/home.png"></a>
-<a href="reference/screens/dark.png"><img width="195" alt="Тёмная тема" src="reference/screens/dark.png"></a>
-
-<a href="reference/screens/actions.png"><img width="195" alt="Действия" src="reference/screens/actions.png"></a>
-<a href="reference/screens/sort.png"><img width="195" alt="Сортировка" src="reference/screens/sort.png"></a>
-<a href="reference/screens/view.png"><img width="195" alt="Вид" src="reference/screens/view.png"></a>
-
-<a href="reference/screens/folder.png"><img width="195" alt="Новая папка" src="reference/screens/folder.png"></a>
-<a href="reference/screens/colors.png"><img width="195" alt="Цвета" src="reference/screens/colors.png"></a>
-<a href="reference/screens/load.png"><img width="195" alt="Загрузка" src="reference/screens/load.png"></a>
-
-<a href="reference/screens/select.png"><img width="195" alt="Выбор" src="reference/screens/select.png"></a>
-<a href="reference/screens/share.png"><img width="195" alt="Отправка" src="reference/screens/share.png"></a>
-<a href="reference/screens/transfer.png"><img width="195" alt="Перенос" src="reference/screens/transfer.png"></a>
-
-<a href="reference/screens/create.png"><img width="195" alt="Создание таблицы" src="reference/screens/create.png"></a>
-<a href="reference/screens/drawer.png"><img width="195" alt="Боковое меню" src="reference/screens/drawer.png"></a>
-<a href="reference/screens/trash.png"><img width="195" alt="Корзина" src="reference/screens/trash.png"></a>
-
-<a href="reference/screens/restore.png"><img width="195" alt="Восстановление" src="reference/screens/restore.png"></a>
-<a href="reference/screens/search.png"><img width="195" alt="Поиск" src="reference/screens/search.png"></a>
-<a href="reference/screens/folder-menu.png"><img width="195" alt="Команды папки" src="reference/screens/folder-menu.png"></a>
-
-<a href="reference/screens/lock.png"><img width="195" alt="Защита папки" src="reference/screens/lock.png"></a>
-<a href="reference/screens/table.png"><img width="195" alt="Команды таблицы" src="reference/screens/table.png"></a>
-<a href="reference/screens/move.png"><img width="195" alt="Перемещение" src="reference/screens/move.png"></a>
-
-<a href="reference/screens/history.png"><img width="195" alt="История" src="reference/screens/history.png"></a>
-<a href="reference/screens/revision.png"><img width="195" alt="Версия записи" src="reference/screens/revision.png"></a>
-<a href="reference/screens/editor.png"><img width="195" alt="Редактор" src="reference/screens/editor.png"></a>
-
-<a href="reference/screens/editor-menu.png"><img width="195" alt="Меню редактора" src="reference/screens/editor-menu.png"></a>
-<a href="reference/screens/fullscreen.png"><img width="195" alt="Полный экран" src="reference/screens/fullscreen.png"></a>
-<a href="reference/screens/delete-rows.png"><img width="195" alt="Выбор строк" src="reference/screens/delete-rows.png"></a>
-
-<a href="reference/screens/rename.png"><img width="195" alt="Переименование" src="reference/screens/rename.png"></a>
-<a href="reference/screens/confirm-delete.png"><img width="195" alt="Подтверждение удаления" src="reference/screens/confirm-delete.png"></a>
-<a href="reference/screens/list.png"><img width="195" alt="Список" src="reference/screens/list.png"></a>
-
-<a href="reference/screens/password.png"><img width="195" alt="Закрытый архив" src="reference/screens/password.png"></a>
-<a href="reference/screens/open.png"><img width="195" alt="Открытый архив" src="reference/screens/open.png"></a>
-<a href="reference/screens/first-row.png"><img width="195" alt="Первая строка" src="reference/screens/first-row.png"></a>
-
-<a href="reference/screens/disabled.png"><img width="195" alt="Недоступные команды" src="reference/screens/disabled.png"></a>
 
 ### Приёмка video11 — сохранность каталога
 

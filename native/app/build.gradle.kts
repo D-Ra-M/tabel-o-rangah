@@ -95,7 +95,7 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-    inputs.files(rootProject.file("reference/parity.cjs"), rootProject.file("../assets/js/logic.js"))
+    inputs.files(rootProject.file("reference/parity.cjs"), rootProject.file("reference/logic.js"))
     systemProperty("ranking.reference", rootProject.file("reference/parity.cjs").absolutePath)
 }
 

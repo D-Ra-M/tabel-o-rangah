@@ -20,5 +20,4 @@ cd native
 ## Документация
 
 - [Состояние этапов и сценарии приёмки](native/README.md)
-- [Экраны версии 3.7](native/reference/screens)
 - [Контрольные результаты расчётов](native/reference/golden.json)

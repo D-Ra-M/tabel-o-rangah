@@ -1,5 +1,5 @@
 'use strict';
-const logic = require('../../assets/js/logic.js');
+const logic = require('./logic.js');
 const assert = require('node:assert/strict');
 const rows = [
   {name:'А',grades:{5:1}},

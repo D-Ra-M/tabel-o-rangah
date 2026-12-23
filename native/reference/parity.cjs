@@ -2,7 +2,7 @@
 // Each line contains a table and the complete ordered result from the frozen 3.7 engine.
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const path = require.resolve('../../assets/js/logic.js');
+const path = require.resolve('./logic.js');
 const digest = crypto.createHash('sha256').update(fs.readFileSync(path)).digest('hex');
 if (digest !== 'b1b2d3297c0777a8fdb4aeaec4bd989988d05206e7540e65c93a23ddbcd9fded') {
   throw Error('Reference differs from v3.7');

@@ -93,7 +93,7 @@ print('PASS folder isolation, saved participant and preview after restart')
 # Exercise the system document picker in the minified APK on a clean emulator.
 tap(wait_for(text='Math'))
 path = '/sdcard/Download/PortraitTest.png'
-adb('push', '../assets/icons/icon-512.png', path)
+adb('push', 'reference/portrait.png', path)
 adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file://' + path)
 tap(wait_for(**{'content-desc': 'Фото Anna'}))
 tap(wait_for(text='Выбрать фото'))
