@@ -73,7 +73,7 @@ for label in ['Math', 'Anna', '144']:
 Path('app/build/reports/screens/folder.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 print('PASS folder isolation, saved participant and preview after restart')
 
-# Exercise the system document picker in the minified APK on a clean emulator.
+# Exercise the Android photo picker in the minified APK on a clean emulator.
 tap(wait_for(text='Math'))
 path = '/sdcard/Download/PortraitTest.png'
 adb('push', 'reference/portrait.png', path)
@@ -81,23 +81,16 @@ adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_
 tap(wait_for(**{'content-desc': 'Фото Anna'}))
 tap(wait_for(text='Выбрать фото'))
 try:
-    for attempt in range(8):
+    for attempt in range(10):
         adb('shell', 'uiautomator', 'dump', '/sdcard/chooser.xml')
         nodes = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/chooser.xml'))
-        found = next((node for node in nodes.iter('node') if "PortraitTest" in (node.get("text", "") + node.get("content-desc", ""))), None)
+        found = next((n for n in nodes.iter('node') if n.get('content-desc', '').startswith('Photo taken')), None)
         if found is not None:
-            # On small screens the preview button overlaps the centre of the tile.
-            x, y, right, bottom = map(int, re.findall(r"\d+", found.get("bounds")))
-            adb("shell", "input", "tap", str((x + right) // 2), str(bottom - 8))
+            tap(found)
             break
-        if attempt == 1:
-            adb('shell', 'input', 'swipe', '0', '300', '300', '300', '300')
-        if attempt == 2:
-            folder = next((node for node in nodes.iter('node') if node.get('text') in ['Downloads','Загрузки']), None)
-            if folder is not None:
-                tap(folder)
+        time.sleep(1)
     else:
-        raise AssertionError('Document unavailable in picker')
+        raise AssertionError('Photo unavailable in picker')
     time.sleep(3)
     restart()
     tap(wait_for(text='Group'))
@@ -107,7 +100,7 @@ try:
     wait_for(text='Заменить фото')
     tap(wait_for(text='Убрать фото'))
     time.sleep(3)
-    print('PASS portrait selected through DocumentsUI and retained after restart')
+    print('PASS portrait selected through the photo picker and retained after restart')
 finally:
     Path('app/build/reports/screens/portrait.png').write_bytes(adb('exec-out','screencap','-p'))
     Path('app/build/reports/chooser.xml').write_bytes(adb('exec-out','cat','/sdcard/chooser.xml'))
