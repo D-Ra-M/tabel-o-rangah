@@ -1,6 +1,6 @@
 # Табель о рангах · Android 1.0
 
-[Скачать APK](https://github.com/D-Ra-M/tabel-o-rangah/releases/download/v1.0/Tabel-1.0.apk) · [Релиз и ZIP](https://github.com/D-Ra-M/tabel-o-rangah/releases/tag/v1.0)
+[Скачать APK](https://github.com/D-Ra-M/tabel-o-rangah/raw/refs/heads/main/downloads/Tabel-1.0.apk) · [ZIP](downloads/Tabel-1.0.zip) · [Релиз](https://github.com/D-Ra-M/tabel-o-rangah/releases/tag/v1.0)
 
 Приложение для Android 8.0 и новее. Создавайте таблицы, добавляйте участников и фотографии, задавайте баллы для всех таблиц или отдельно для каждой. Данные хранятся на устройстве. Для резервного копирования откройте настройки и выберите «Сохранить архив».
 
