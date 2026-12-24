@@ -209,6 +209,8 @@ internal fun LockSheet(
         // Turning the screen off must not lose a recovery code of a lock that is already being written.
         scope.launch { withContext(NonCancellable) { form.submit(protection, done) } }
     }
+    // A sheet that grows on the last frame of its opening stays below the screen edge, so open it loaded.
+    if (!form.full && form.lock == null && form.error.isEmpty()) return
     when {
         form.action == GateAction.Manage -> PasswordMenu(activity, form, cancel)
         form.full && !form.recovery && form.code.isEmpty() -> Login(activity, form, cancel, done, submit)

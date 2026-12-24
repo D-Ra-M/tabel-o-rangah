@@ -159,8 +159,8 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
     val job = work()
     var versions by remember { mutableStateOf(emptyList<Stamp>()) }
     var rows by remember { mutableStateOf<ru.dram.tabel.nativeapp.storage.HistoryPage?>(null) }
+    var asked by remember { mutableStateOf(false) }
 
-    val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
     LaunchedEffect(sheet.id) {
         job.run("История недоступна", {
             job.db.withTransaction {
@@ -168,23 +168,20 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
                 job.db.versions().list(sheet.id)
             }
         }) { versions = it }
+        asked = true
     }
+    // A sheet that grows on the last frame of its opening stays below the screen edge, so open it loaded.
+    if (!asked || versions.isEmpty() && job.busy) return
     SheetPanel(
         onDismissRequest = { if (!job.busy) done() },
         title = { Text("История · " + sheet.name) },
         text = {
             val people = rows
             if (people == null) {
-                LazyColumn {
-                    if (versions.isEmpty()) item { Text(if (job.busy) "Загрузка…" else "История пуста") }
-                    items(versions.size) { i ->
-                        val stamp = versions[i]
-                        MenuLine(R.drawable.ic_calendar, format.format(stamp.time)) {
-                            job.run("Версия недоступна", {
-                                job.db.withTransaction { job.db.versions().page(stamp.id, sheet.id) }
-                            }) { rows = it }
-                        }
-                    }
+                VersionList(versions) { stamp ->
+                    job.run("Версия недоступна", {
+                        job.db.withTransaction { job.db.versions().page(stamp.id, sheet.id) }
+                    }) { rows = it }
                 }
             } else {
                 VersionPage(people.rows, model.directory.locks.any { it.id == -sheet.id })
@@ -212,6 +209,18 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
             }
         }
     )
+}
+
+@Composable
+private fun VersionList(versions: List<Stamp>, open: (Stamp) -> Unit) {
+    val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
+    LazyColumn {
+        if (versions.isEmpty()) item { Text("История пуста") }
+        items(versions.size) { i ->
+            val stamp = versions[i]
+            MenuLine(R.drawable.ic_calendar, format.format(stamp.time)) { open(stamp) }
+        }
+    }
 }
 
 @Composable
