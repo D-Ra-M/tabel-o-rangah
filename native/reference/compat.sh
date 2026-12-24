@@ -8,6 +8,16 @@ pkg=$("$aapt" dump badging app-debug.apk | sed -n "s/^package: name='\([^']*\)'.
 test -n "$pkg"
 adb shell getprop ro.build.version.sdk > evidence/api.txt
 adb shell cat /proc/meminfo > evidence/memory.txt
+if grep -q '^29' evidence/api.txt; then
+    # Zygote can start before the emulator sets dalvik.vm.heapsize and then keeps the 16 MB default.
+    adb root
+    adb wait-for-device
+    test -n "$(adb shell getprop dalvik.vm.heapsize | tr -d '\r')"
+    adb shell stop
+    adb shell setprop sys.boot_completed 0
+    adb shell start
+    timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+fi
 adb install -t app-debug.apk
 adb install -t app-debug-androidTest.apk
 adb shell am instrument -w -e class \

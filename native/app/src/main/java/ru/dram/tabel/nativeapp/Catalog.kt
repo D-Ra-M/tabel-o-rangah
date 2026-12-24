@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -48,6 +49,9 @@ import kotlinx.coroutines.launch
 private const val GRID_UNITS = 6
 private const val ROW_HEIGHT = 84
 private const val DRAWER_FRACTION = .86f
+
+// When the width changes, the drawer takes the closest position, so a much wider sheet would open by itself.
+private const val DRAWER_WINDOW = 420
 
 @Composable
 internal fun Catalog(model: CatalogModel, prefs: Preferences, grid: LazyGridState) {
@@ -237,7 +241,10 @@ private fun Empty(page: Directory, query: String) {
 
 @Composable
 private fun FolderDrawer(model: CatalogModel, hide: () -> Unit) {
-    ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_FRACTION), drawerContainerColor = MaterialTheme.colorScheme.surface) {
+    ModalDrawerSheet(
+        Modifier.widthIn(max = DRAWER_WINDOW.dp).fillMaxWidth(DRAWER_FRACTION),
+        drawerContainerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(Modifier.imePadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Heading("Папки") }
