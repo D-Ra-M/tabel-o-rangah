@@ -83,7 +83,7 @@ class EditorStorageTest {
         session.saveHistory()
         session.waitSaved()
         val stamp = db.versions().list(id).single()
-        assertEquals("Мария", db.versions().read(stamp.id, id).single().name)
+        assertEquals("Мария", db.versions().page(stamp.id, id).rows.single().name)
         session.saveHistory()
         session.waitSaved()
         assertEquals(1, db.versions().list(id).size)
@@ -137,5 +137,19 @@ class EditorStorageTest {
         session.repeatSave()
         session.waitSaved()
         assertEquals(35, db.rows().grades(row.id).counts.five)
+    }
+
+    // The name field reports its draft when the card of a deleted row leaves the screen.
+    @Test
+    fun editsOfDeletedRowDoNotBlockSaving() = runBlocking {
+        val session = editor(2)
+        val row = session.rows.first()
+        session.remove(setOf(row.id))
+        session.waitSaved()
+        session.name(row, "Позднее имя")
+        session.input(row, 0, "5")
+        session.waitSaved()
+        assertTrue(session.canDismiss)
+        assertEquals(1, db.catalogRows().size(session.sheet.id))
     }
 }

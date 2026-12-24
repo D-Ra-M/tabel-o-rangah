@@ -1,6 +1,7 @@
 package ru.dram.tabel.nativeapp
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -51,7 +52,10 @@ internal data class Layout(val grid: Boolean, val order: Order, val reverse: Boo
     }
 }
 
-internal val Context.catalog by preferencesDataStore("catalog")
+/** A damaged settings file is replaced with defaults. Tables are stored separately. */
+internal val defaultSettings = ReplaceFileCorruptionHandler { emptyPreferences() }
+
+internal val Context.catalog by preferencesDataStore("catalog", corruptionHandler = defaultSettings)
 
 internal class Display(context: Context) {
     private val store = context.catalog

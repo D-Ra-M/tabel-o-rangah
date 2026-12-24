@@ -13,7 +13,9 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.dram.tabel.nativeapp.security.PrivateFiles
+import ru.dram.tabel.nativeapp.security.portableLock
 import ru.dram.tabel.nativeapp.storage.Counts
+import ru.dram.tabel.nativeapp.storage.ExtraLock
 import ru.dram.tabel.nativeapp.storage.Grades
 import ru.dram.tabel.nativeapp.storage.Participant
 import ru.dram.tabel.nativeapp.storage.Photo
@@ -166,10 +168,12 @@ internal class Importer(private val context: Context, private val db: TabelDatab
         }
     }
 
-    suspend fun load(groups: List<Group>, parent: Long?) {
+    /** [protect] is a table whose password is also set on the new tables. */
+    suspend fun load(groups: List<Group>, parent: Long?, protect: Long? = null) {
         val weights = mutableMapOf<Long, List<Int>>()
         atomic {
-            loadGroups(groups, parent, weights)
+            val lock = protect?.let { db.locks().extra(-it) }?.let { portableLock(JSONObject(it)) }
+            loadGroups(groups, parent, weights, lock)
             val values = mutableMapOf<String, Int>()
             weights.forEach { (id, points) ->
                 points.forEachIndexed { index, value -> values[pointKey(id, index)] = value }
@@ -185,7 +189,7 @@ internal class Importer(private val context: Context, private val db: TabelDatab
         }
     }
 
-    private fun loadGroups(groups: List<Group>, parent: Long?, weights: MutableMap<Long, List<Int>>) {
+    private fun loadGroups(groups: List<Group>, parent: Long?, weights: MutableMap<Long, List<Int>>, lock: String?) {
         db.library().validatePath(parent)
         val names = db.library().sheets(parent).map { it.name }.toMutableSet()
         groups.forEach {
@@ -197,6 +201,7 @@ internal class Importer(private val context: Context, private val db: TabelDatab
             }
             val id = insert(it, Sheet(name, parent))
             it.weights?.let { values -> weights[id] = values }
+            lock?.let { record -> db.locks().insertExtra(ExtraLock(-id, record)) }
         }
     }
 }

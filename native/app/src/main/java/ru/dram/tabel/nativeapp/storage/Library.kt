@@ -101,7 +101,6 @@ class Library(private val db: TabelDatabase) {
         val cutoff = now - TimeUnit.DAYS.toMillis(TRASH_DAYS)
         dao.purgeSheets(cutoff)
         dao.purgeFolders(cutoff)
-        db.journal().expire(now - TimeUnit.DAYS.toMillis(HISTORY_DAYS))
     }
 
     private fun title(value: String) = value.trim().also { require(it.length in 1..TITLE_LIMIT) }
@@ -109,6 +108,5 @@ class Library(private val db: TabelDatabase) {
     private companion object {
         const val TITLE_LIMIT = 60
         const val TRASH_DAYS = 30L
-        const val HISTORY_DAYS = 7L
     }
 }

@@ -5,22 +5,27 @@ from pathlib import Path
 from storage import SCHEMA, connect, seed
 
 native = Path(__file__).resolve().parents[1]
-migration = next((native / "app/build/generated/ksp/debug").rglob("TabelDatabase_AutoMigration_4_5_Impl.kt"))
+generated = native / "app/build/generated/ksp/debug"
 db = connect(":memory:")
 seed(db)
 db.execute("INSERT INTO extra_locks VALUES(-1,'marker')")
-sql = re.findall(r'connection.execSQL\("([^"]+)"\)', migration.read_text())
-assert sql
-for statement in sql:
-    db.execute(statement)
+db.execute("INSERT INTO history VALUES(1,0,1,1,0,0,0,0,0,0)")
+for step in ["4_5", "5_6"]:
+    migration = next(generated.rglob(f"TabelDatabase_AutoMigration_{step}_Impl.kt"))
+    sql = re.findall(r'connection.execSQL\("([^"]+)"\)', migration.read_text())
+    assert sql
+    for statement in sql:
+        db.execute(statement)
 assert db.execute("SELECT five FROM drafts").fetchone() == (2,)
 assert db.execute("SELECT five FROM grades").fetchone() == (1,)
 assert db.execute("SELECT keyRef FROM extra_locks").fetchone() == ("marker",)
-schema = json.loads(SCHEMA.with_name("5.json").read_text())["database"]
+schema = json.loads(SCHEMA.with_name("6.json").read_text())["database"]
 for entity in schema["entities"]:
     cols = db.execute("PRAGMA table_info(" + entity["tableName"] + ")").fetchall()
     assert [c[1] for c in cols] == [f["columnName"] for f in entity["fields"]]
-print("PASS generated migration 4 -> 5, columns, grades, lock, draft")
+tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+assert tables == {e["tableName"] for e in schema["entities"]}
+print("PASS generated migrations 4 -> 5 -> 6, columns, grades, lock, draft")
 src = native / "app/src/main/java/ru/dram/tabel/nativeapp"
 dao = (src / "storage/Daos.kt").read_text().split("interface JournalDao")[1]
 size = int(re.search(r"PAGE_ROWS = (\d+)", (src / "ArchivePages.kt").read_text())[1])

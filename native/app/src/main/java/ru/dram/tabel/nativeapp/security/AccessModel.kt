@@ -2,6 +2,7 @@ package ru.dram.tabel.nativeapp.security
 
 import android.app.Application
 import android.database.sqlite.SQLiteException
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.dram.tabel.nativeapp.Challenge
 import ru.dram.tabel.nativeapp.GateAction
+import ru.dram.tabel.nativeapp.UnseenCodes
 import ru.dram.tabel.nativeapp.finishSettings
 import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
@@ -22,8 +24,13 @@ import java.security.GeneralSecurityException
 internal enum class Page { Home, Error }
 
 internal class AccessModel(application: Application) : AndroidViewModel(application) {
+    private val unseen = UnseenCodes()
     private val app = Folder("Блокировка приложения", id = 0)
     var request by mutableStateOf<Challenge?>(null)
+
+    /** File opened from another app. Waits here until the user unlocks the app. */
+    var incoming by mutableStateOf<Uri?>(null)
+
     var page by mutableStateOf(Page.Home)
         private set
     var lock by mutableStateOf(LockState(false))
@@ -41,7 +48,7 @@ internal class AccessModel(application: Application) : AndroidViewModel(applicat
             TabelDatabase.get(getApplication())
         }
         db.finishSettings(getApplication())
-        val protection = FolderProtection(db, 0)
+        val protection = FolderProtection(db, 0, getApplication<Application>().uptime())
         lock = protection.state()
         request = if (lock.enabled) Challenge(app, GateAction.Resume) else null
         page = Page.Home
@@ -71,6 +78,7 @@ internal class AccessModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun background() {
+        unseen.keep(request)
         request = if (lock.enabled || request != null) Challenge(app, GateAction.Resume) else null
     }
 
@@ -81,6 +89,6 @@ internal class AccessModel(application: Application) : AndroidViewModel(applicat
     fun finish(item: Challenge, state: LockState) {
         if (request !== item) return
         lock = state
-        request = null
+        if (!unseen.show(item, state.enabled)) request = null
     }
 }

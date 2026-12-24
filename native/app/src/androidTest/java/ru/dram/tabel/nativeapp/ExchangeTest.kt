@@ -8,6 +8,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.dram.tabel.nativeapp.security.FolderProtection
+import ru.dram.tabel.nativeapp.security.Verdict
+import ru.dram.tabel.nativeapp.security.uptime
 import ru.dram.tabel.nativeapp.storage.Counts
 import ru.dram.tabel.nativeapp.storage.Draft
 import ru.dram.tabel.nativeapp.storage.Folder
@@ -50,7 +53,7 @@ class ExchangeTest {
                     assertTrue(runCatching { transfer.restore(data.inputStream(), "wrong secret") }.isFailure)
                     assertTrue(transfer.restore(data.inputStream(), password))
                     assertTrue(runCatching { transfer.restore(data.inputStream(), password) }.isFailure)
-                    val id = target.library().folders(null).single().id
+                    val id = target.catalogRows().tree().single().id
                     val sheet = target.library().sheets(id).single()
                     assertEquals(group.people.single().counts, target.catalogRows().entries(sheet.id, -1).single().grades.counts)
                 }
@@ -106,8 +109,26 @@ class ExchangeTest {
             val weights = listOf(9, 8, 7, 6, 5, 4, 3)
             db.withTransaction { db.capture(id, weights) }
             val stamp = db.versions().list(id).single()
-            assertEquals(group.people, db.versions().read(stamp.id, id))
+            assertEquals(group.people, db.versions().page(stamp.id, id).rows)
             assertEquals(weights, db.versions().page(stamp.id, id).weights)
+        }
+    }
+
+    @Test
+    fun copyFromHistoryKeepsThePassword() = runBlocking {
+        withStore { db ->
+            val importer = Importer(context, db)
+            importer.load(listOf(group), null)
+            val source = db.versions().sheets().single().id
+            FolderProtection(db, -source, context.uptime()).enable("secret", false)
+            importer.load(listOf(group), null, protect = source)
+            val copy = db.versions().sheets().last().id
+            assertTrue(copy != source)
+            val lock = FolderProtection(db, -copy, context.uptime())
+            assertTrue(lock.state().enabled)
+            assertEquals(Verdict.Granted, lock.verify("secret", remove = true))
+            // Each table has its own lock.
+            assertTrue(FolderProtection(db, -source, context.uptime()).state().enabled)
         }
     }
 

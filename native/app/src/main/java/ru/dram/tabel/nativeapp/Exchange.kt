@@ -1,8 +1,6 @@
 package ru.dram.tabel.nativeapp
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,12 +97,11 @@ internal fun Exchange(model: CatalogModel, ui: Browser) {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::load) }
-    LaunchedEffect(Unit) {
-        val intent = (job.context as? Activity)?.intent
-        if (intent?.action == Intent.ACTION_VIEW) {
-            val source = intent.data
-            intent.data = null
-            if (source?.scheme == "content") load(source)
+    LaunchedEffect(model.incoming, job.busy) {
+        val source = model.incoming
+        if (source != null && !job.busy) {
+            model.incoming = null
+            load(source)
         }
     }
     PressIcon({
@@ -190,7 +187,7 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
                     }
                 }
             } else {
-                VersionPage(people.rows)
+                VersionPage(people.rows, model.directory.locks.any { it.id == -sheet.id })
             }
         },
         back = {
@@ -206,7 +203,7 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
                 FormButton({
                     job.run("Копия не создана", {
                         val group = Group(sheet.name, people.rows, weights = people.weights)
-                        Importer(job.context, job.db).load(listOf(group), sheet.folderId)
+                        Importer(job.context, job.db).load(listOf(group), sheet.folderId, protect = sheet.id)
                     }) {
                         model.open(sheet.folderId)
                         done()
@@ -218,7 +215,7 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
 }
 
 @Composable
-private fun VersionPage(rows: List<SavedRow>) {
+private fun VersionPage(rows: List<SavedRow>, locked: Boolean) {
     Column {
         HistoryLine("Имя", listOf("5", "4", "3", "2", "1", "О", "Н"), true)
         LazyColumn(Modifier.weight(1f, fill = false)) {
@@ -228,7 +225,7 @@ private fun VersionPage(rows: List<SavedRow>) {
                 HistoryLine(row.name, row.counts.values().map { value -> value.toString() }, false)
             }
         }
-        InfoCard("Восстановление создаст копию")
+        InfoCard(if (locked) "Восстановление создаст копию с тем же паролем" else "Восстановление создаст копию")
     }
 }
 

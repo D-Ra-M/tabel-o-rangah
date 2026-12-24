@@ -6,8 +6,6 @@ import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
-import ru.dram.tabel.nativeapp.ranking.Mark
-import ru.dram.tabel.nativeapp.ranking.rankingBlanks
 
 @Dao
 interface LibraryDao {
@@ -31,9 +29,6 @@ interface LibraryDao {
 
     @Query("SELECT * FROM sheets WHERE folderId IS :parent AND deletedAt IS NULL ORDER BY position, id")
     fun sheets(parent: Long?): List<Sheet>
-
-    @Query("SELECT * FROM folders WHERE parentId IS :parent AND deletedAt IS NULL ORDER BY position, id")
-    fun folders(parent: Long?): List<Folder>
 
     @Query("DELETE FROM sheets WHERE deletedAt <= :cutoff")
     fun purgeSheets(cutoff: Long): Int
@@ -78,26 +73,6 @@ interface EntryDao {
 
     @Query(
         "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
-            "WHERE p.sheetId=:sheet ORDER BY " +
-            "CASE WHEN length(trim(p.name,:blanks))=0 AND five+four+three+two+one+late+absent=0 " +
-            "THEN 1 ELSE 0 END, (:a*five+:b*four+:c*three+:d*two+:e*one+:f*late+:g*absent) DESC, " +
-            "p.position, p.id LIMIT 3"
-    )
-    @Suppress("LongParameterList")
-    fun leaders(
-        sheet: Long,
-        a: Int = Mark.Five.points,
-        b: Int = Mark.Four.points,
-        c: Int = Mark.Three.points,
-        d: Int = Mark.Two.points,
-        e: Int = Mark.One.points,
-        f: Int = Mark.Late.points,
-        g: Int = Mark.Absent.points,
-        blanks: String = rankingBlanks
-    ): List<Entry>
-
-    @Query(
-        "SELECT p.name, g.* FROM participants p JOIN grades g ON g.participantId=p.id " +
             "WHERE p.sheetId=:sheet ORDER BY p.position, p.id LIMIT :limit"
     )
     fun entries(sheet: Long, limit: Int): List<Entry>
@@ -118,9 +93,6 @@ interface RowDao {
     @Insert
     fun add(photo: Photo)
 
-    @Query("SELECT * FROM participants WHERE sheetId=:sheetId ORDER BY position, id")
-    fun rows(sheetId: Long): List<Participant>
-
     @Query("SELECT sheetId FROM participants WHERE id=:id")
     fun owner(id: Long): Long
 
@@ -132,9 +104,6 @@ interface RowDao {
 
     @Query("UPDATE sheets SET updatedAt=:now WHERE id=:sheetId")
     fun touch(sheetId: Long, now: Long)
-
-    @Query("SELECT * FROM photos WHERE participantId=:id")
-    fun photo(id: Long): Photo?
 }
 
 @Dao
@@ -165,15 +134,6 @@ interface JournalDao {
 
     @Query("DELETE FROM drafts WHERE participantId=:id")
     fun clear(id: Long)
-
-    @Insert
-    fun record(entry: Change)
-
-    @Query("SELECT * FROM history WHERE participantId=:id ORDER BY revision DESC LIMIT 1")
-    fun latest(id: Long): Change?
-
-    @Query("DELETE FROM history WHERE savedAt < :cutoff")
-    fun expire(cutoff: Long)
 }
 
 @androidx.room.Entity(tableName = "extra_locks")

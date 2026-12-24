@@ -23,7 +23,27 @@ internal class Challenge(
     var savedCode by mutableStateOf("")
 }
 
+/** Recovery codes of new locks that the user has not confirmed before the screen went off. */
+internal class UnseenCodes {
+    private val items = mutableMapOf<Long, Challenge>()
+
+    fun keep(item: Challenge?) {
+        if (item == null) return
+        val issues = item.action == GateAction.Create || item.action == GateAction.Manage
+        if (issues || item.savedCode.isNotEmpty()) items[item.folder.id] = item
+    }
+
+    /** After a successful login puts the kept code on the same sheet. Returns false when there is none. */
+    fun show(item: Challenge, enabled: Boolean): Boolean {
+        val code = items.remove(item.folder.id)?.savedCode.orEmpty()
+        if (!enabled || code.isEmpty() || item.savedCode.isNotEmpty()) return false
+        item.savedCode = code
+        return true
+    }
+}
+
 internal class FolderGate(private val model: CatalogModel) {
+    private val unseen = UnseenCodes()
     var grants by mutableStateOf(emptySet<Long>())
         private set
     var request by mutableStateOf<Challenge?>(null)
@@ -44,6 +64,7 @@ internal class FolderGate(private val model: CatalogModel) {
     }
 
     fun background() {
+        unseen.keep(request)
         if (grants.isNotEmpty() || request?.action == GateAction.Create) {
             returning = true
             generation++
@@ -73,7 +94,7 @@ internal class FolderGate(private val model: CatalogModel) {
     }
 
     fun finish(item: Challenge, removed: Boolean) {
-        if (item !== request) return
+        if (item !== request || unseen.show(item, !removed)) return
         val id = item.folder.id
         val page = model.directory
         grants = if (removed || item.action == GateAction.Create) grants - id else grants + id

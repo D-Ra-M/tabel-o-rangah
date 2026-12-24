@@ -2,6 +2,7 @@ package ru.dram.tabel.nativeapp
 
 import android.app.Application
 import android.database.sqlite.SQLiteException
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +18,7 @@ import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.Selection
 import ru.dram.tabel.nativeapp.storage.Sheet
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import java.io.IOException
 
 internal const val NAME_LIMIT = 60
 
@@ -58,7 +60,7 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             try {
                 display.applyChanges(changes)
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
                 failed = true
             }
         }
@@ -72,11 +74,13 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
     var failed by mutableStateOf(false)
         private set
     var options by mutableStateOf(false)
+    var incoming by mutableStateOf<Uri?>(null)
 
     init {
         runTask {
             library.cleanup()
             collectPhotos(application, db)
+            db.pruneSettings(application)
             directory = db.withTransaction { read(null) }
         }
     }
@@ -93,6 +97,8 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
                 lockedSelection = true
                 failed = true
             } catch (_: SQLiteException) {
+                failed = true
+            } catch (_: IOException) {
                 failed = true
             } catch (_: IllegalStateException) {
                 failed = true
@@ -183,7 +189,10 @@ internal class CatalogModel(application: Application) : AndroidViewModel(applica
             }
             read(directory.folder?.id, directory.bin)
         }
-        if (command == Operation.Erase) collectPhotos(getApplication(), db)
+        if (command == Operation.Erase) {
+            collectPhotos(getApplication(), db)
+            db.pruneSettings(getApplication())
+        }
     }
 
     fun reorder(ids: List<Long>) = runTask {

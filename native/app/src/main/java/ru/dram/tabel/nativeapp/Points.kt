@@ -26,6 +26,18 @@ internal fun MutablePreferences.clearPoints() {
     asMap().keys.filter { it.name.startsWith(PREFIX) }.forEach { remove(intPreferencesKey(it.name)) }
 }
 
+private val itemKey = Regex("(points|gridtrue|gridfalse)/([0-9]+)(?:/[0-9]+)?")
+
+/** Removes points and layouts of deleted tables and folders. Zero is the key of common points. */
+internal fun MutablePreferences.keepOnly(sheets: Set<Long>, folders: Set<Long>) {
+    asMap().keys.forEach { key ->
+        val (kind, id) = itemKey.matchEntire(key.name)?.destructured ?: return@forEach
+        val owner = id.toLong()
+        val alive = if (kind == "points") owner == 0L || owner in sheets else owner in folders
+        if (!alive) remove(key)
+    }
+}
+
 internal fun MutablePreferences.savePoints(id: Long?, values: List<Int>, inherit: Boolean = false) {
     require(values.size == defaults.size && values.all { it in -POINT_LIMIT..POINT_LIMIT })
     values.forEachIndexed { index, value ->

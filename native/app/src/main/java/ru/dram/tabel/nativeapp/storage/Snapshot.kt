@@ -45,9 +45,6 @@ interface VersionDao {
     fun chunk(id: Long, sheet: Long, start: Int): ByteArray?
 
     @Transaction
-    fun read(id: Long, sheet: Long): List<SavedRow> = page(id, sheet).rows
-
-    @Transaction
     fun page(id: Long, sheet: Long): HistoryPage {
         val buffer = ByteArrayOutputStream()
         do {

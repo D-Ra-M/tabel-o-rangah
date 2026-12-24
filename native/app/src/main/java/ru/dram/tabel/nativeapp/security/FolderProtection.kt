@@ -8,7 +8,9 @@ import org.json.JSONObject
 import ru.dram.tabel.nativeapp.storage.ExtraLock
 import ru.dram.tabel.nativeapp.storage.FolderLock
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
+import java.security.ProviderException
 import java.util.UUID
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -18,8 +20,6 @@ internal const val MAX_LENGTH = 128
 private const val ROUNDS = 600_000
 private const val SALT_BYTES = 16
 private const val HASH_BITS = 256
-private const val LIMIT = 5
-private const val DELAY = 30_000L
 private const val FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
 
 private fun ByteArray.encoded() = Base64.encodeToString(this, FLAGS)
@@ -42,17 +42,20 @@ internal data class LockState(
     val enabled: Boolean,
     val alias: String? = null,
     val kind: Kind = Kind.Password,
-    val face: Boolean = false,
     val digits: Int = if (kind == Kind.Pin) 0 else kind.digits
-) {
-    val biometric get() = face || alias != null
-}
-internal enum class Update { None, Strong, Face, Both, Off, Password }
+)
+internal enum class Update { None, Strong, Off, Password }
 internal enum class Verdict { Granted, Denied, Delayed }
 
-internal class FolderProtection(private val db: TabelDatabase, private val folder: Long) {
+internal class FolderProtection(
+    private val db: TabelDatabase,
+    private val folder: Long,
+    private val uptime: Uptime
+) {
     private val dao = db.locks()
     private var verified: FolderLock? = null
+    var pause = 0L
+        private set
 
     private fun read() = if (folder > 0) dao.read(folder) else dao.extra(folder)?.let { FolderLock(folder, it) }
 
@@ -68,14 +71,13 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
         val data = lock?.let { JSONObject(it.keyRef) }
         val method = data?.let(::kind) ?: Kind.Password
         val digits = if (method == Kind.Pin) data?.pinLength() ?: 0 else method.digits
-        LockState(lock != null, alias, method, data?.optBoolean("face") == true, digits)
+        LockState(lock != null, alias, method, digits)
     }
 
     suspend fun enable(
         password: String,
         biometric: Boolean,
-        kind: Kind = Kind.Password,
-        face: Boolean = false
+        kind: Kind = Kind.Password
     ): String = withContext(
         Dispatchers.IO
     ) {
@@ -86,7 +88,6 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
             .put("hash", derive(password, salt).encoded()).put("recovery", recoveryDigest(code).encoded())
         record.put("kind", kind.name)
         if (kind == Kind.Pin) record.put("digits", password.length)
-        if (face) record.put("face", true)
         if (biometric) attach(record)
         db.withTransaction {
             if (folder > 0) {
@@ -98,12 +99,14 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
         code
     }
 
-    suspend fun replace(value: String, kind: Kind) = withContext(Dispatchers.IO) {
+    /** Returns a new recovery code. The previous one stops working together with the old password. */
+    suspend fun replace(value: String, kind: Kind): String = withContext(Dispatchers.IO) {
         require(kind.valid(value))
         val snapshot = checkNotNull(verified)
         val salt = randomBytes(SALT_BYTES)
+        val code = randomBytes(SALT_BYTES).encoded()
         val record = JSONObject(snapshot.keyRef).put("salt", salt.encoded()).put("kind", kind.name)
-            .put("hash", derive(value, salt).encoded())
+            .put("hash", derive(value, salt).encoded()).put("recovery", recoveryDigest(code).encoded())
         record.remove("digits")
         if (kind == Kind.Pin) record.put("digits", value.length)
         db.withTransaction {
@@ -111,7 +114,7 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
             updateAttempts(record, true)
             verified = null
         }
-        Unit
+        code
     }
 
     suspend fun verify(
@@ -124,7 +127,8 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
             val snapshot = db.withTransaction { checkNotNull(read()) }
             val record = JSONObject(snapshot.keyRef)
             check(record.getInt("version") == 1)
-            if (record.optLong("until") > System.currentTimeMillis()) return@withContext Verdict.Delayed
+            pause = record.attempts().remaining(uptime.boot, uptime.now())
+            if (pause > 0) return@withContext Verdict.Delayed
             val valid = if (recovery) {
                 MessageDigest.isEqual(recoveryDigest(input.trim()), record.getString("recovery").bytes())
             } else {
@@ -150,20 +154,32 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
         }
 
     private fun applyChange(record: JSONObject, change: Update) {
-        if (change == Update.None || change == Update.Password) return
-        if (change == Update.Strong || change == Update.Both) {
-            if (!record.has("bio")) attach(record)
-        } else {
+        when (change) {
+            Update.Strong -> if (!record.has("bio")) attach(record)
+            Update.Off -> record.remove("bio")
+            else -> if (record.optBoolean("face") && !record.has("bio")) replaceWeakBiometry(record)
+        }
+        record.remove("face")
+    }
+
+    // Before 1.0.2 any class 2 sensor was accepted without a key. The password has just been confirmed.
+    private fun replaceWeakBiometry(record: JSONObject) {
+        try {
+            attach(record)
+        } catch (_: GeneralSecurityException) {
+            record.remove("bio")
+        } catch (_: IllegalStateException) {
+            record.remove("bio")
+        } catch (_: ProviderException) {
             record.remove("bio")
         }
-        record.put("face", change == Update.Face || change == Update.Both)
     }
 
     private fun updateAttempts(record: JSONObject, valid: Boolean): Verdict {
-        val failures = if (valid) 0 else record.optInt("failures") + 1
-        val delayed = failures >= LIMIT
-        record.put("failures", if (delayed) 0 else failures)
-        record.put("until", if (delayed) System.currentTimeMillis() + DELAY else 0L)
+        val now = uptime.now()
+        val attempts = if (valid) Attempts() else record.attempts().failed(uptime.boot, now)
+        pause = attempts.remaining(uptime.boot, now)
+        record.put(attempts)
         if (folder > 0) {
             dao.update(FolderLock(folder, record.toString()))
         } else {
@@ -171,7 +187,7 @@ internal class FolderProtection(private val db: TabelDatabase, private val folde
         }
         return when {
             valid -> Verdict.Granted
-            delayed -> Verdict.Delayed
+            pause > 0 -> Verdict.Delayed
             else -> Verdict.Denied
         }
     }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.dram.tabel.nativeapp.storage.PendingSetting
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+import java.io.IOException
 
 private val applying = Mutex()
 private const val THEME = "archiveTheme"
@@ -31,5 +32,17 @@ internal suspend fun TabelDatabase.finishSettings(context: Context) = applying.w
         }
         if (theme != null) context.settings.edit { it[themeKey] = theme.value }
         withTransaction { pendingSettings().clear() }
+    }
+}
+
+/** Runs under the same lock as [finishSettings], so points of a table being imported are not removed. */
+internal suspend fun TabelDatabase.pruneSettings(context: Context) = applying.withLock {
+    val (sheets, folders) = withTransaction {
+        versions().sheets().map { it.id }.toSet() to catalogRows().tree().map { it.id }.toSet()
+    }
+    try {
+        context.catalog.edit { it.keepOnly(sheets, folders) }
+    } catch (_: IOException) {
+        // Unused values do no harm. The next start removes them.
     }
 }

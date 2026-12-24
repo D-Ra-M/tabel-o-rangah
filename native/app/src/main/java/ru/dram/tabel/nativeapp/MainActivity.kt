@@ -65,8 +65,19 @@ class MainActivity : FragmentActivity() {
             IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        if (savedInstanceState == null) receive(intent)
         enableEdgeToEdge()
         setContent { App() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        val source = intent.data
+        if (intent.action == Intent.ACTION_VIEW && source?.scheme == "content") access.incoming = source
     }
 
     @Composable
@@ -101,6 +112,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (item?.action != GateAction.Resume) {
+            Incoming()
             screens.SaveableStateProvider("content") {
                 if (catalog.options) {
                     BackHandler { catalog.options = false }
@@ -117,6 +129,22 @@ class MainActivity : FragmentActivity() {
         } else {
             gate.request?.let { challenge ->
                 LockSheet(this, challenge, { gate.cancel(it) }) { gate.finish(challenge, !it.enabled) }
+            }
+        }
+    }
+
+    // The import form belongs to the catalog, so save and close an open table first.
+    @Composable
+    private fun Incoming() {
+        val source = access.incoming ?: return
+        val editor = catalog.directory.editor
+        LaunchedEffect(source, editor, editor?.busy, editor?.failed, catalog.busy) {
+            if (editor != null) {
+                editor.leave { catalog.open(catalog.directory.folder?.id) }
+            } else if (!catalog.busy) {
+                catalog.options = false
+                catalog.incoming = source
+                access.incoming = null
             }
         }
     }

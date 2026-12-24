@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.dram.tabel.nativeapp.security.FolderProtection
 import ru.dram.tabel.nativeapp.security.Kind
+import ru.dram.tabel.nativeapp.security.uptime
 import ru.dram.tabel.nativeapp.security.Verdict
 import ru.dram.tabel.nativeapp.storage.Counts
 import ru.dram.tabel.nativeapp.storage.Library
@@ -38,14 +39,14 @@ class ReleaseTest {
         val root = library.createFolder("Папка")
         val nested = library.createFolder("Уровень", root)
         library.createSheet("Тест", nested)
-        FolderProtection(db, root).enable("Защита 123", false)
+        FolderProtection(db, root, context.uptime()).enable("Защита 123", false)
         assertEquals(setOf(nested), hiddenFolders(db.catalogRows().tree(), setOf(root)))
         val out = ByteArrayOutputStream()
         assertTrue(runCatching { Transfer(context, db).export(out, "") }.isFailure)
         assertEquals(0, out.size())
         Transfer(context, db, setOf(root)).export(out, "1234567890")
         assertTrue(Transfer(context, target).restore(out.toByteArray().inputStream(), "1234567890"))
-        val protection = FolderProtection(target, target.locks().ids().single())
+        val protection = FolderProtection(target, target.locks().ids().single(), context.uptime())
         assertEquals(Verdict.Denied, protection.verify("wrong"))
         assertEquals(Verdict.Granted, protection.verify("Защита 123"))
     }
@@ -53,17 +54,17 @@ class ReleaseTest {
     @Test
     fun tablePinSurvivesTransferWithoutAppLock() = runBlocking {
         val id = Library(db).createSheet("Тест", null)
-        FolderProtection(db, 0).enable("1478", false, Kind.Pattern)
-        FolderProtection(db, -id).enable("0123", false, Kind.ShortPin)
+        FolderProtection(db, 0, context.uptime()).enable("1478", false, Kind.Pattern)
+        FolderProtection(db, -id, context.uptime()).enable("0123", false, Kind.ShortPin)
         val out = ByteArrayOutputStream()
         assertTrue(runCatching { Transfer(context, db).export(out, "") }.isFailure)
         assertEquals(0, out.size())
         Transfer(context, db, setOf(-id)).export(out, "1234567890")
         assertTrue(Transfer(context, target).restore(out.toByteArray().inputStream(), "1234567890"))
-        val protection = FolderProtection(target, -target.versions().sheets().single().id)
+        val protection = FolderProtection(target, -target.versions().sheets().single().id, context.uptime())
         assertEquals(Kind.ShortPin, protection.state().kind)
         assertEquals(Verdict.Granted, protection.verify("0123"))
-        assertEquals(false, FolderProtection(target, 0).state().enabled)
+        assertEquals(false, FolderProtection(target, 0, context.uptime()).state().enabled)
     }
 
     @Test
@@ -77,7 +78,7 @@ class ReleaseTest {
         val sheet = db.versions().sheets().first().id
         db.withTransaction { db.capture(sheet) }
         val stamp = db.versions().list(sheet).single()
-        assertEquals(rows, db.versions().read(stamp.id, sheet))
+        assertEquals(rows, db.versions().page(stamp.id, sheet).rows)
         val out = ByteArrayOutputStream()
         Transfer(context, db).export(out, "")
         assertTrue(out.size() > LIMIT)

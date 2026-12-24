@@ -59,7 +59,7 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
             check(
                 sqlite.query(
                     "PRAGMA legacy.user_version"
-                ).use { it.moveToFirst() && it.getInt(0) in 2..SETTINGS_SCHEMA }
+                ).use { it.moveToFirst() && it.getInt(0) in 2..CURRENT_SCHEMA }
             )
             copyTables(sqlite)
             sqlite.execSQL("DETACH DATABASE legacy")
@@ -100,11 +100,12 @@ internal class SecureDatabase(private val context: Context, private val legacy: 
     }
 
     private companion object {
+        const val CURRENT_SCHEMA = 6
         const val SETTINGS_SCHEMA = 5
         const val LOCK_SCHEMA = 4
         const val SNAPSHOT_SCHEMA = 3
         val TABLES =
-            listOf("folders", "sheets", "participants", "grades", "photos", "folder_locks", "drafts", "history")
+            listOf("folders", "sheets", "participants", "grades", "photos", "folder_locks", "drafts")
     }
 }
 

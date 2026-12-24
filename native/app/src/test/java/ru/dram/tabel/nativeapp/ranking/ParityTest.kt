@@ -6,11 +6,14 @@ import org.junit.Test
 class ParityTest {
     private val names = listOf("", "А", "  ", "\uFEFF", "Б", "\u001C", "名", "\u00A0")
 
+    // The reference also writes empty cells and zero fractions such as " 4,00 ".
+    private fun count(text: String) = text.trim().takeWhile { it in '0'..'9' }.ifEmpty { "0" }.toInt()
+
     private fun compareTable(line: String, number: Int): Int {
         val (input, expected) = line.split('\t')
         val rows = input.split('|').filter { it.isNotEmpty() }.map { row ->
             val fields = row.split(':')
-            calculate(names[fields.first().toInt()], fields.drop(1).map { requireNotNull(parseCount(it)) })
+            calculate(names[fields.first().toInt()], fields.drop(1).map(::count))
         }
         val actual = rank(rows).joinToString("|") {
             val empty = if (it.result.empty) 1 else 0

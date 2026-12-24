@@ -4,6 +4,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import java.security.GeneralSecurityException
+import javax.crypto.Cipher
 
 private const val CHALLENGE_LENGTH = 16
 private const val STRONG = BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -11,14 +12,17 @@ private const val STRONG = BiometricManager.Authenticators.BIOMETRIC_STRONG
 internal fun FragmentActivity.hasBiometry(): Boolean =
     BiometricManager.from(this).canAuthenticate(STRONG) == BiometricManager.BIOMETRIC_SUCCESS
 
-internal fun FragmentActivity.authenticate(alias: String, finish: (Boolean) -> Unit) {
-    val cipher = try {
-        DeviceKeys(alias).encryption()
-    } catch (_: GeneralSecurityException) {
-        return finish(false)
-    } catch (_: IllegalStateException) {
-        return finish(false)
-    }
+private fun loginCipher(alias: String): Cipher? = try {
+    DeviceKeys(alias).encryption()
+} catch (_: GeneralSecurityException) {
+    null
+} catch (_: IllegalStateException) {
+    null
+}
+
+/** Returns false when the key is unusable, for example after a new fingerprint was enrolled. */
+internal fun FragmentActivity.authenticate(alias: String, finish: (Boolean) -> Unit): Boolean {
+    val cipher = loginCipher(alias) ?: return false
     val prompt = BiometricPrompt(
         this,
         object : BiometricPrompt.AuthenticationCallback() {
@@ -41,25 +45,5 @@ internal fun FragmentActivity.authenticate(alias: String, finish: (Boolean) -> U
         .setNegativeButtonText("Отмена")
         .build()
     prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
-}
-
-internal fun FragmentActivity.hasClassTwoOrBetter(): Boolean =
-    BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
-        BiometricManager.BIOMETRIC_SUCCESS
-
-internal fun FragmentActivity.systemLogin(finish: (Boolean) -> Unit) {
-    val prompt = BiometricPrompt(
-        this,
-        object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finish(false)
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finish(true)
-        }
-    )
-    prompt.authenticate(
-        BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Вход в Табель")
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-            .setNegativeButtonText("Отмена")
-            .build()
-    )
+    return true
 }

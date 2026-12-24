@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import ru.dram.tabel.nativeapp.security.LockState
 import ru.dram.tabel.nativeapp.security.hasBiometry
-import ru.dram.tabel.nativeapp.security.hasClassTwoOrBetter
 
 @Composable
 internal fun PasswordMenu(activity: FragmentActivity, form: Credentials, cancel: (Boolean) -> Unit) {
@@ -48,7 +47,7 @@ internal fun PasswordMenu(activity: FragmentActivity, form: Credentials, cancel:
                 if (form.lock != null) {
                     MenuLine(R.drawable.ic_edit, "Изменить пароль") { form.action = GateAction.Change }
                     MenuLine(R.drawable.ic_lock, "Снять пароль") { form.action = GateAction.Remove }
-                    BioSwitch(form, activity.hasClassTwoOrBetter() || activity.hasBiometry())
+                    BioSwitch(form, activity.hasBiometry())
                 }
                 if (form.error.isNotEmpty()) Text(form.error)
             }
@@ -148,10 +147,9 @@ internal fun BioSwitch(form: Credentials, supported: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Glyph(R.drawable.ic_fingerprint)
         Text("Вход по биометрии", Modifier.weight(1f).padding(horizontal = 10.dp))
-        Switch(form.bio || form.face, {
-            form.bio = false
-            form.face = it
+        Switch(form.bio, {
+            form.bio = it
             if (!form.setup) form.action = GateAction.Bio
-        }, enabled = !form.busy && (supported || form.bio || form.face))
+        }, enabled = !form.busy && (supported || form.bio))
     }
 }

@@ -13,7 +13,7 @@ adb install -t app-debug-androidTest.apk
 adb shell am instrument -w -e class \
     ru.dram.tabel.nativeapp.BetaTest,ru.dram.tabel.nativeapp.ExchangeTest \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/tests.txt
-grep -Fq 'OK (8 tests)' evidence/tests.txt
+grep -Fq 'OK (9 tests)' evidence/tests.txt
 adb shell settings put system font_scale 1.4
 adb shell settings put system accelerometer_rotation 0
 for rotation in 0 1; do

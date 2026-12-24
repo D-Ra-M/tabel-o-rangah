@@ -98,17 +98,4 @@ data class Draft(
     @Embedded val counts: Counts,
 )
 
-@Entity(
-    tableName = "history",
-    primaryKeys = ["participantId", "revision"],
-    foreignKeys = [ForeignKey(Participant::class, ["id"], ["participantId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("savedAt")],
-)
-data class Change(
-    val participantId: Long,
-    val revision: Long,
-    val savedAt: Long,
-    @Embedded val counts: Counts,
-)
-
 data class Entry(val name: String, @Embedded val grades: Grades)

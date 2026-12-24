@@ -27,7 +27,6 @@ class GradeStore(private val db: TabelDatabase) {
         } else {
             val now = System.currentTimeMillis()
             val updated = Grades(id, draft.counts, old.revision + 1)
-            journal.record(Change(id, old.revision, now, old.counts))
             rows.update(updated)
             rows.touch(sheet, now)
             updated

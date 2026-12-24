@@ -26,19 +26,41 @@ class LockTest {
     }
 
     @Test
-    fun independentBiometryChoicesAndBack() {
+    fun biometryChoiceAndBack() {
         val form = Credentials(Challenge(Folder("Тест"), GateAction.Manage))
         form.lock = LockState(true)
         form.action = GateAction.Bio
         assertTrue(form.update == Update.Off)
         form.bio = true
         assertTrue(form.update == Update.Strong)
-        form.face = true
-        assertTrue(form.update == Update.Both)
-        form.bio = false
-        assertTrue(form.update == Update.Face)
         form.back { error("Unexpected exit") }
-        assertTrue(!form.bio && !form.face && form.action == GateAction.Manage)
+        assertTrue(!form.bio && form.action == GateAction.Manage)
+    }
+
+    @Test
+    fun unseenRecoveryCodeSurvivesScreenOff() {
+        val unseen = UnseenCodes()
+        val folder = Folder("Тест", id = 1)
+        val interrupted = Challenge(folder, GateAction.Create)
+        unseen.keep(interrupted)
+        // The lock is written while the screen is already off.
+        interrupted.savedCode = "code"
+        val next = Challenge(folder, GateAction.Open)
+        unseen.keep(next)
+        assertTrue(unseen.show(next, enabled = true))
+        assertTrue(next.savedCode == "code")
+        // The second confirmation closes the sheet.
+        assertFalse(unseen.show(next, enabled = true))
+    }
+
+    @Test
+    fun recoveryCodeOfRemovedLockIsForgotten() {
+        val unseen = UnseenCodes()
+        val folder = Folder("Тест", id = 1)
+        unseen.keep(Challenge(folder, GateAction.Create).also { it.savedCode = "code" })
+        assertFalse(unseen.show(Challenge(Folder("Другая", id = 2), GateAction.Open), enabled = true))
+        assertFalse(unseen.show(Challenge(folder, GateAction.Open), enabled = false))
+        assertFalse(unseen.show(Challenge(folder, GateAction.Open), enabled = true))
     }
 
     @Test

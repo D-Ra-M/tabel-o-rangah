@@ -1,21 +1,10 @@
 package ru.dram.tabel.nativeapp.ranking
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class RankingTest {
-    @Test
-    fun countFormats() {
-        for (text in listOf(null, "", "0", "00,00")) assertEquals(0, parseCount(text))
-        for (text in listOf("001", "1.00", " 1,0 ", "\uFEFF1")) assertEquals(1, parseCount(text))
-        assertEquals(MAX_COUNT, parseCount("9999"))
-        for (text in listOf(" ", "-1", "1.2", "1e2", "+2", "10000", "9".repeat(100), "NaN", "1.")) {
-            assertNull(text, parseCount(text))
-        }
-    }
-
     @Test
     fun allWeightsAndCounts() {
         val weights = listOf(10, 8, 5, -1, -2, -1, -2)

@@ -14,20 +14,10 @@ enum class Mark(val points: Int, val isGrade: Boolean = true) {
     Absent(-2, false),
 }
 
-private val wholeNumber = Regex("[0-9]+(?:[.,]0+)?")
-
 // Matches ECMAScript trim, including BOM and excluding control separators.
 private fun Char.isBlankInTable() = this == '\uFEFF' || this in '\t'..'\r' || Character.isSpaceChar(this)
 
 val rankingBlanks = (Char.MIN_VALUE..Char.MAX_VALUE).filter { it.isBlankInTable() }.joinToString("")
-
-/** An empty cell contributes zero. Invalid input must not replace the previous value. */
-fun parseCount(raw: String?): Int? {
-    if (raw.isNullOrEmpty()) return 0
-    val text = raw.trim { it.isBlankInTable() }
-    return text.takeIf { wholeNumber.matches(it) }
-        ?.takeWhile { it in '0'..'9' }?.toIntOrNull()?.takeIf { it <= MAX_COUNT }
-}
 
 data class Result(val count: Int, val score: Int, val empty: Boolean)
 

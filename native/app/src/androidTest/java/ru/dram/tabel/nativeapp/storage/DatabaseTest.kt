@@ -14,6 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import ru.dram.tabel.nativeapp.previewQuery
+import ru.dram.tabel.nativeapp.ranking.defaults
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -63,6 +65,26 @@ class DatabaseTest {
     }
 
     @Test
+    fun droppingGradeJournalKeepsRowsAndVersions() = runBlocking {
+        migrations.createDatabase(filename, 5).use {
+            it.execSQL("INSERT INTO sheets(id,name,createdAt,updatedAt,position) VALUES(1,'A',1,2,0)")
+            it.execSQL("INSERT INTO participants(id,sheetId,name,position) VALUES(2,1,'B',0)")
+            it.execSQL("INSERT INTO grades VALUES(2,1,9,0,1,0,0,0,0)")
+            it.execSQL("INSERT INTO history VALUES(2,0,3,8,0,1,0,0,0,0)")
+            it.execSQL("INSERT INTO photos VALUES(2,'photo')")
+            it.execSQL("INSERT INTO Snapshot(sheet,time,payload,files) VALUES(1,3,x'01','photo')")
+        }
+        withDatabase { db ->
+            db.withTransaction {
+                assertEquals(9, db.catalogRows().entries(1, -1).single().grades.counts.five)
+                assertEquals("photo", db.editor().photos(1).single().fileKey)
+                assertEquals(3L, db.versions().list(1).single().time)
+            }
+            db.verifyIntegrity()
+        }
+    }
+
+    @Test
     fun migrateWithoutLosingGrades() = runBlocking {
         migrations.createDatabase(filename, 1).use {
             it.execSQL("INSERT INTO sheets(id,name,createdAt,updatedAt,position) VALUES(1,'A',1,2,0)")
@@ -73,7 +95,6 @@ class DatabaseTest {
             val old = GradeStore(db).recover(2)
             assertEquals(Counts(five = 9, three = 1), old.counts)
             GradeStore(db).save(old, Counts(one = 1))
-            assertEquals(old.counts, db.journal().latest(2)?.counts)
             db.verifyIntegrity()
         }
     }
@@ -92,7 +113,6 @@ class DatabaseTest {
             val error = runCatching { store.save(player, wanted) }.exceptionOrNull()
             assertTrue(error is SQLiteException)
             assertEquals(player, db.rows().grades(player.participantId))
-            assertNull(db.journal().latest(player.participantId))
             assertEquals(wanted, db.journal().pending(player.participantId)?.counts)
             sql.execSQL("DROP TRIGGER reject_update")
         }
@@ -180,10 +200,10 @@ class DatabaseTest {
             assertEquals(ids, db.library().sheets(parent).map { it.id }.toSet())
             catalog.trash(Selection(setOf(parent)), 1)
             catalog.cleanup(TimeUnit.DAYS.toMillis(30))
-            assertEquals("sample", db.rows().photo(row)?.fileKey)
+            assertEquals("sample", db.editor().photos(ids.first()).single().fileKey)
             catalog.cleanup(TimeUnit.DAYS.toMillis(30) + 1)
             assertNull(db.library().sheet(ids.first()))
-            assertNull(db.rows().photo(row))
+            assertTrue(db.editor().referencedFiles().isEmpty())
             db.verifyIntegrity()
         }
     }
@@ -199,9 +219,10 @@ class DatabaseTest {
             }
             val catalog = db.catalogRows()
             assertEquals(4, catalog.size(sheet))
-            assertEquals(listOf("Row 2", "Row 1", "Row 3"), catalog.leaders(sheet).map { it.name })
+            fun leaders(points: List<Int>) = catalog.previews(previewQuery(mapOf(sheet to points))).map { it.entry.name }
+            assertEquals(listOf("Row 2", "Row 1", "Row 3"), leaders(defaults))
             assertEquals(4, catalog.sizes(listOf(sheet)).single().total)
-            assertEquals("Row 0", catalog.leaders(sheet, f = 20).first().name)
+            assertEquals("Row 0", leaders(listOf(10, 8, 5, -1, -2, 20, -2)).first())
         }
     }
 

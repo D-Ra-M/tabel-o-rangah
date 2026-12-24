@@ -28,7 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.withResumed
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.dram.tabel.nativeapp.security.FolderProtection
 import ru.dram.tabel.nativeapp.security.Kind
 import ru.dram.tabel.nativeapp.security.LockState
@@ -37,9 +39,17 @@ import ru.dram.tabel.nativeapp.security.Update
 import ru.dram.tabel.nativeapp.security.Verdict
 import ru.dram.tabel.nativeapp.security.authenticate
 import ru.dram.tabel.nativeapp.security.hasBiometry
-import ru.dram.tabel.nativeapp.security.hasClassTwoOrBetter
-import ru.dram.tabel.nativeapp.security.systemLogin
+import ru.dram.tabel.nativeapp.security.uptime
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
+
+private const val SECOND = 1000L
+private const val MINUTE = 60L
+
+internal fun waitText(pause: Long): String {
+    val seconds = (pause + SECOND - 1) / SECOND
+    val wait = if (seconds < MINUTE) "$seconds сек." else "${(seconds + MINUTE - 1) / MINUTE} мин."
+    return "Повторите через $wait"
+}
 
 internal class Credentials(val item: Challenge) {
     var action by mutableStateOf(item.action)
@@ -49,12 +59,7 @@ internal class Credentials(val item: Challenge) {
     val full get() = item.folder.id == 0L && opening
     val title get() = if (changing) "Сохранить" else action.title
     val update get() = when (action) {
-        GateAction.Bio -> when {
-            bio && face -> Update.Both
-            bio -> Update.Strong
-            face -> Update.Face
-            else -> Update.Off
-        }
+        GateAction.Bio -> if (bio) Update.Strong else Update.Off
         GateAction.Change -> Update.Password
         else -> Update.None
     }
@@ -65,7 +70,6 @@ internal class Credentials(val item: Challenge) {
     var input by mutableStateOf("")
     var repeat by mutableStateOf("")
     var kind by mutableStateOf(Kind.Password)
-    var face by mutableStateOf(false)
     var prompting by mutableStateOf(false)
     val pinSize get() = lock?.digits?.takeIf { it > 0 } ?: kind.digits
     val showBack get() = code.isEmpty() && (!opening || recovery)
@@ -80,12 +84,17 @@ internal class Credentials(val item: Challenge) {
     }
 
     fun prompt(activity: FragmentActivity, state: LockState, done: (LockState) -> Unit) {
-        if (prompting) return
+        val alias = state.alias
+        if (prompting || alias == null) return
         prompting = true
-        val result: (Boolean) -> Unit = {
+        val started = activity.authenticate(alias) {
             if (it && !busy && !recovery) done(state) else prompting = false
         }
-        if (state.face) activity.systemLogin(result) else state.alias?.let { activity.authenticate(it, result) }
+        if (!started) {
+            prompting = false
+            error = "Биометрия на телефоне изменилась. Войдите другим способом, " +
+                "затем выключите и включите её в меню пароля."
+        }
     }
 
     fun back(cancel: (Boolean) -> Unit) {
@@ -99,7 +108,6 @@ internal class Credentials(val item: Challenge) {
         } else if (action == GateAction.Bio) {
             action = GateAction.Manage
             bio = lock?.alias != null
-            face = lock?.face == true
             reset(kind)
         } else if (item.action == GateAction.Manage && action != GateAction.Manage) {
             changing = false
@@ -113,7 +121,11 @@ internal class Credentials(val item: Challenge) {
 
     fun dismiss(cancel: (Boolean) -> Unit, done: (LockState) -> Unit) {
         if (busy) return
-        if (code.isEmpty()) cancel(false) else lock?.let(done)
+        when {
+            code.isNotEmpty() -> lock?.let(done)
+            full -> back(cancel)
+            else -> cancel(false)
+        }
     }
 
     fun reset(next: Kind) {
@@ -128,7 +140,6 @@ internal class Credentials(val item: Challenge) {
             lock = it
             kind = it.kind
             bio = it.alias != null
-            face = it.face
             if (setup && it.enabled && code.isEmpty()) done(it)
             if (item.action == GateAction.Resume && !it.enabled) done(it)
         }.onFailure { error = "Не удалось проверить защиту" }
@@ -148,11 +159,8 @@ internal class Credentials(val item: Challenge) {
         busy = true
         error = ""
         runCatching {
-            if (changing) {
-                protection.replace(input, kind)
-                done(protection.state())
-            } else if (setup) {
-                val generated = protection.enable(input, bio, kind, face)
+            if (setup) {
+                val generated = if (changing) protection.replace(input, kind) else protection.enable(input, bio, kind)
                 lock = LockState(true, kind = kind)
                 item.savedCode = generated
                 lock = protection.state()
@@ -160,7 +168,7 @@ internal class Credentials(val item: Challenge) {
                 val remove = recovery || action == GateAction.Remove
                 when (protection.verify(input, remove, recovery, update)) {
                     Verdict.Granted -> accepted(protection, done)
-                    Verdict.Delayed -> error = "Повторите через 30 секунд"
+                    Verdict.Delayed -> error = waitText(protection.pause)
                     Verdict.Denied -> {
                         input = ""
                         error = if (pinEntry) {
@@ -184,23 +192,26 @@ internal fun LockSheet(
     cancel: (Boolean) -> Unit,
     done: (LockState) -> Unit
 ) {
-    val protection = remember(item) { FolderProtection(TabelDatabase.get(activity), item.folder.id) }
+    val protection = remember(item) { FolderProtection(TabelDatabase.get(activity), item.folder.id, activity.uptime()) }
     val form = remember(item) { Credentials(item) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(item) {
         form.initialize(protection, done)
         val state = form.lock
-        if (form.opening && state?.biometric == true && !item.prompted) {
+        if (form.opening && state?.alias != null && !item.prompted) {
             activity.lifecycle.withResumed {
                 item.prompted = true
                 form.prompt(activity, state, done)
             }
         }
     }
-    val submit: () -> Unit = { scope.launch { form.submit(protection, done) } }
+    val submit: () -> Unit = {
+        // Turning the screen off must not lose a recovery code of a lock that is already being written.
+        scope.launch { withContext(NonCancellable) { form.submit(protection, done) } }
+    }
     when {
         form.action == GateAction.Manage -> PasswordMenu(activity, form, cancel)
-        form.full && !form.recovery -> Login(activity, form, cancel, done, submit)
+        form.full && !form.recovery && form.code.isEmpty() -> Login(activity, form, cancel, done, submit)
         else -> CredentialPanel(activity, form, cancel, done, submit)
     }
 }
@@ -222,7 +233,7 @@ private fun CredentialPanel(
                 null
             },
             canHide = { !form.busy },
-            onDismissRequest = { if (form.full) form.back(cancel) else form.dismiss(cancel, done) },
+            onDismissRequest = { form.dismiss(cancel, done) },
             title = {
                 val recovery = form.recovery || form.code.isNotEmpty()
                 Text(if (recovery) "Код восстановления" else item.folder.name, maxLines = 2)
@@ -280,7 +291,7 @@ private fun RecoveryCode(code: String) {
 
 @Composable
 internal fun Fields(activity: FragmentActivity, form: Credentials, done: (LockState) -> Unit) {
-    val supported = remember { activity.hasBiometry() || activity.hasClassTwoOrBetter() }
+    val supported = remember { activity.hasBiometry() }
     if (form.setup) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(Kind.Password, Kind.Pin, Kind.Pattern).forEach {
@@ -318,7 +329,7 @@ internal fun AccessOptions(
         return
     }
     val state = checkNotNull(form.lock)
-    val enabled = form.opening && state.biometric
+    val enabled = form.opening && state.alias != null
     fun login() = form.prompt(activity, state, done)
     if (form.recovery) return
     Row {
