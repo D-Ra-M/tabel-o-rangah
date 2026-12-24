@@ -15,6 +15,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Suppress("LongParameterList")
@@ -74,6 +76,11 @@ internal fun FormField(
             focusedBorderColor = colors.primary
         )
     )
+}
+
+@Composable
+internal fun FormError(message: String) {
+    Text(message, Modifier.fillMaxWidth(), MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
 }
 
 @Composable

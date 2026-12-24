@@ -111,7 +111,7 @@ class LockScreenTest {
         expectLocked()
         password("incorrect")
         click("Открыть")
-        exists(hasText("Неверный пароль, PIN или ключ"))
+        exists(hasText("Неверно введён пароль"))
         assertTrue(visible(inside).isEmpty())
         password("test-only")
         click("Открыть")

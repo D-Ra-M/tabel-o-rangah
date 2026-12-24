@@ -5,18 +5,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import ru.dram.tabel.nativeapp.security.FolderProtection
+import ru.dram.tabel.nativeapp.security.Kind
+import ru.dram.tabel.nativeapp.security.LockState
 import ru.dram.tabel.nativeapp.security.uptime
+import ru.dram.tabel.nativeapp.storage.Folder
 import ru.dram.tabel.nativeapp.storage.Library
 import ru.dram.tabel.nativeapp.storage.Selection
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
@@ -105,5 +111,28 @@ class PanelTest {
         } finally {
             erase(Selection(emptySet(), setOf(sheet.id)))
         }
+    }
+
+    @Test
+    fun patternIsSentOnceItIsDrawn() {
+        val form = Credentials(Challenge(Folder("Приложение"), GateAction.Resume))
+        form.lock = LockState(true, kind = Kind.Pattern)
+        form.reset(Kind.Pattern)
+        val sent = mutableListOf<String>()
+        compose.runOnUiThread {
+            compose.activity.setContent { Login(compose.activity, form, {}, {}) { sent += form.input } }
+        }
+        val pad = compose.onNode(hasContentDescription("Графический ключ", substring = true))
+        fun draw(vararg points: Int) = pad.performTouchInput {
+            fun at(point: Int) = Offset((point % 3 + .5f) * width / 3, (point / 3 + .5f) * height / 3)
+            down(at(points.first()))
+            points.drop(1).forEach { moveTo(at(it)) }
+            up()
+        }
+        draw(0, 1, 2)
+        compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        draw(0, 1, 2, 5)
+        compose.runOnIdle { assertEquals(listOf("1236"), sent) }
+        assertFalse(exists(hasText("Войти")))
     }
 }

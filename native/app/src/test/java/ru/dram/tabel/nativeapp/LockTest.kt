@@ -1,5 +1,6 @@
 package ru.dram.tabel.nativeapp
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,15 +15,41 @@ class LockTest {
         val form = Credentials(Challenge(Folder("Приложение"), GateAction.Resume))
         form.reset(Kind.Pin)
         form.lock = LockState(true, kind = Kind.Pin)
-        assertFalse(form.autoPin)
+        assertFalse(form.auto)
         for (size in 4..6) {
             form.lock = LockState(true, kind = Kind.Pin, digits = size)
-            assertTrue(form.autoPin && form.pinSize == size)
+            assertTrue(form.auto && form.pinSize == size)
         }
         form.recovery = true
-        assertFalse(form.autoPin)
+        assertFalse(form.auto)
         form.back { error("Unexpected exit") }
-        assertTrue(form.autoPin)
+        assertTrue(form.auto)
+    }
+
+    @Test
+    fun patternOpensTheAppWithoutAButton() {
+        val state = LockState(true, kind = Kind.Pattern)
+        fun form(item: Challenge) = Credentials(item).also {
+            it.lock = state
+            it.reset(Kind.Pattern)
+        }
+        val app = form(Challenge(Folder("Приложение"), GateAction.Resume))
+        assertTrue(app.auto)
+        app.recovery = true
+        assertFalse(app.auto)
+        assertFalse(form(Challenge(Folder("Тест", id = 1), GateAction.Open)).auto)
+    }
+
+    @Test
+    fun errorNamesTheUsedMethod() {
+        val form = Credentials(Challenge(Folder("Тест", id = 1), GateAction.Open))
+        val names = mapOf(Kind.Password to "пароль", Kind.Pin to "PIN-код", Kind.Pattern to "ключ")
+        names.forEach { (kind, name) ->
+            form.reset(kind)
+            assertEquals("Неверно введён $name", form.wrong)
+        }
+        form.recovery = true
+        assertEquals("Неверно введён код восстановления", form.wrong)
     }
 
     @Test

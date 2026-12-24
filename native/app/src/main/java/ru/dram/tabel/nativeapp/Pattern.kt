@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +28,14 @@ import androidx.compose.ui.unit.dp
 private fun center(index: Int, cell: Float) = Offset((index % 3 + .5f) * cell, (index / 3 + .5f) * cell)
 
 @Composable
-internal fun PatternPad(form: Credentials) {
+internal fun PatternPad(form: Credentials, submit: () -> Unit) {
     var path by remember { mutableStateOf("") }
     val repeat = form.setup && form.input.isNotEmpty()
     val colors = MaterialTheme.colorScheme
-    InfoCard(if (repeat) "Повторите ключ" else "Соедините минимум 4 точки")
+    if (!form.full) InfoCard(if (repeat) "Повторите ключ" else "Соедините минимум 4 точки")
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(
-            Modifier.size(216.dp).patternActions(form).pointerInput(form) {
+            Modifier.size(216.dp).patternActions(form, submit).pointerInput(form) {
                 val cell = size.width / 3f
                 awaitEachGesture {
                     var point = awaitFirstDown()
@@ -48,7 +47,7 @@ internal fun PatternPad(form: Credentials) {
                         val id = point.id
                         point = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: break
                     }
-                    if (!form.busy) form.draw(path)
+                    if (!form.busy) form.draw(path, submit)
                     path = ""
                 }
             }
@@ -63,11 +62,10 @@ internal fun PatternPad(form: Credentials) {
             }
         }
     }
-    if (form.valid) Text("Ключ введён")
     if (repeat) MenuLine(R.drawable.ic_restore, "Начать заново", !form.busy) { form.reset(form.kind) }
 }
 
-private fun Credentials.draw(path: String) {
+private fun Credentials.draw(path: String, submit: () -> Unit) {
     error = ""
     if (setup && input.isNotEmpty()) {
         repeat = path
@@ -77,11 +75,13 @@ private fun Credentials.draw(path: String) {
         if (!kind.valid(input)) {
             input = ""
             error = "Соедините минимум 4 точки"
+        } else if (auto) {
+            submit()
         }
     }
 }
 
-private fun Modifier.patternActions(form: Credentials) = composed {
+private fun Modifier.patternActions(form: Credentials, submit: () -> Unit) = composed {
     var selected by remember(form.input, form.repeat) { mutableStateOf("") }
     semantics {
         contentDescription = "Графический ключ. Точки слева направо по рядам. Выбрано: " + selected.length
@@ -96,7 +96,7 @@ private fun Modifier.patternActions(form: Credentials) = composed {
                 true
             },
             CustomAccessibilityAction("Закончить ввод") {
-                if (!form.busy) form.draw(selected)
+                if (!form.busy) form.draw(selected, submit)
                 selected = ""
                 true
             }

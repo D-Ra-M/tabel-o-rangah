@@ -74,7 +74,13 @@ internal class Credentials(val item: Challenge) {
     val pinSize get() = lock?.digits?.takeIf { it > 0 } ?: kind.digits
     val showBack get() = code.isEmpty() && (!opening || recovery)
     val pinEntry get() = !recovery && kind.digits > 0
-    val autoPin get() = full && !recovery && (lock?.digits ?: 0) > 0
+    val auto get() = full && !recovery && lock?.let { it.kind == Kind.Pattern || it.digits > 0 } == true
+    val wrong get() = "Неверно введён " + when {
+        recovery -> "код восстановления"
+        pinEntry -> "PIN-код"
+        kind == Kind.Pattern -> "ключ"
+        else -> "пароль"
+    }
     var bio by mutableStateOf(false)
     var recovery by mutableStateOf(false)
     val valid get() = lock != null && !busy && when {
@@ -171,16 +177,12 @@ internal class Credentials(val item: Challenge) {
                     Verdict.Delayed -> error = waitText(protection.pause)
                     Verdict.Denied -> {
                         input = ""
-                        error = if (pinEntry) {
-                            "Неверный PIN-код"
-                        } else {
-                            "Неверный пароль, PIN или ключ"
-                        }
+                        error = wrong
                     }
                 }
             }
         }.onFailure { error = "Не удалось изменить доступ" }
-        if (autoPin) input = ""
+        if (auto) input = ""
         busy = false
     }
 }
@@ -245,10 +247,12 @@ private fun CredentialPanel(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (form.code.isNotEmpty()) {
-                        RecoveryCode(form.code)
-                    } else if (form.lock != null) Fields(activity, form, done)
-                    if (form.error.isNotEmpty()) Text(form.error, color = MaterialTheme.colorScheme.error)
+                    if (form.code.isEmpty() && form.lock != null) {
+                        Fields(activity, form, done, submit)
+                    } else {
+                        if (form.code.isNotEmpty()) RecoveryCode(form.code)
+                        if (form.error.isNotEmpty()) FormError(form.error)
+                    }
                 }
             },
             dismissButton = if (form.code.isNotEmpty()) {
@@ -292,7 +296,12 @@ private fun RecoveryCode(code: String) {
 }
 
 @Composable
-internal fun Fields(activity: FragmentActivity, form: Credentials, done: (LockState) -> Unit) {
+private fun Fields(
+    activity: FragmentActivity,
+    form: Credentials,
+    done: (LockState) -> Unit,
+    submit: () -> Unit
+) {
     val supported = remember { activity.hasBiometry() }
     if (form.setup) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -307,14 +316,16 @@ internal fun Fields(activity: FragmentActivity, form: Credentials, done: (LockSt
     if (!form.recovery && form.item.action == GateAction.Manage) {
         InfoCard(if (form.changing) "Новый способ входа" else "Подтвердите текущий способ входа")
     }
-    key(form.kind, form.recovery) {
-        when {
-            form.recovery -> EntryFields(form)
-            form.kind == Kind.Pattern -> PatternPad(form)
-            else -> EntryFields(form)
-        }
-    }
+    Entry(form, submit)
+    if (form.error.isNotEmpty()) FormError(form.error)
     AccessOptions(activity, form, done, supported)
+}
+
+@Composable
+internal fun Entry(form: Credentials, submit: () -> Unit) {
+    key(form.kind, form.recovery) {
+        if (form.kind == Kind.Pattern && !form.recovery) PatternPad(form, submit) else EntryFields(form)
+    }
 }
 
 @Composable
