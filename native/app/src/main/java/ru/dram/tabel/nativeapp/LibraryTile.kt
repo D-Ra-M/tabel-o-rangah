@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ru.dram.tabel.nativeapp.ranking.calculate
 import ru.dram.tabel.nativeapp.storage.Folder
 import java.text.SimpleDateFormat
@@ -50,7 +47,7 @@ import java.util.Locale
 internal fun FolderArt(folder: Folder, grid: Boolean, locked: Boolean) {
     val color = palette[folder.color]
     Box(contentAlignment = Alignment.Center) {
-        Canvas(if (grid) Modifier.size(73.dp, 56.dp) else Modifier.size(42.dp, 33.dp)) {
+        Canvas(if (grid) Modifier.size(folderIconWidth, folderIconHeight) else Modifier.size(42.dp, 33.dp)) {
             val w = size.width
             val h = size.height
             val r = h * 0.16f
@@ -91,7 +88,7 @@ internal fun Preview(card: CardData, grid: Boolean) {
     val colors = MaterialTheme.colorScheme
     val box = if (grid) Modifier.fillMaxWidth().heightIn(min = 96.dp) else Modifier.width(88.dp).heightIn(min = 60.dp)
     Column(
-        box.background(colors.primaryContainer, RoundedCornerShape(13.dp)).padding(if (grid) 9.dp else 3.dp),
+        box.background(colors.primaryContainer, MaterialTheme.shapes.small).padding(if (grid) 9.dp else 3.dp),
         verticalArrangement = Arrangement.Center
     ) {
         if (card.closed) {
@@ -104,13 +101,11 @@ internal fun Preview(card: CardData, grid: Boolean) {
                 Modifier.fillMaxWidth(),
                 color = colors.onPrimaryContainer,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                fontSize = 12.sp,
-                lineHeight = 12.sp
+                style = MaterialTheme.typography.bodySmall
             )
         }
         if (card.closed) return@Column
         card.preview.forEach { row ->
-            val size = 12.sp
             val score = remember(row, card.points) {
                 calculate(row.name, row.grades.counts.values(), card.points).score.toString()
             }
@@ -125,19 +120,17 @@ internal fun Preview(card: CardData, grid: Boolean) {
                     Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontSize = size,
-                    lineHeight = size * 1.3f,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
                     score,
                     Modifier.background(
                         colors.surface,
-                        RoundedCornerShape(5.dp)
+                        TabelStyle.scoreShape
                     ).padding(horizontal = if (grid) 5.dp else 1.dp),
                     color = colors.primary,
-                    fontSize = size,
-                    lineHeight = size * 1.4f,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -152,23 +145,24 @@ private fun Label(item: Item, page: Directory, grid: Boolean, modifier: Modifier
     Column(modifier) {
         Text(
             item.name,
-            Modifier.basicMarquee(Int.MAX_VALUE),
+            modifier = if (item.folder == null) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium,
-            maxLines = 1
+            maxLines = if (item.folder == null) 2 else 1
         )
         val info = when {
             card?.closed == true -> "Заблокировано"
             card != null -> format.format(card.sheet.updatedAt) + " · Строк " + card.size
-            !grid && !page.bin -> page.totals[item.id]
+            !grid && !page.bin -> page.totals[item.id]?.caption()
             else -> null
         }
         if (info != null) {
             Text(
                 info,
-                Modifier.basicMarquee(Int.MAX_VALUE),
+                overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }
@@ -202,14 +196,15 @@ internal fun Tile(item: Item, model: CatalogModel, ui: Browser, layout: Layout) 
         }
     )
     val colors = MaterialTheme.colorScheme
-    val small = folder != null && layout.grid
-    val background = when {
-        selected -> colors.primaryContainer
-        small -> Color.Transparent
-        else -> colors.surface
-    }
+    val background = if (selected) colors.primaryContainer else colors.surface
     Surface(shape = MaterialTheme.shapes.large, color = background) {
-        Column(tap.padding(if (small) 2.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val compact = folder != null && layout.grid
+        val content = if (compact) {
+            tap.padding(start = folderStartPadding, top = folderTopPadding)
+        } else {
+            tap.padding(10.dp)
+        }
+        Column(content, horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally) {
             if (layout.grid) EntryArt(item, page, true)
             EntryCaption(item, page, layout.grid, ui, actions)
         }
@@ -224,35 +219,26 @@ private fun EntryArt(item: Item, page: Directory, grid: Boolean) {
 
 @Composable
 private fun EntryCaption(item: Item, page: Directory, grid: Boolean, ui: Browser, actions: () -> Unit) {
-    val small = item.folder != null && grid
-    if (small) {
-        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-            Text(
-                item.name,
-                Modifier.padding(horizontal = 14.dp).basicMarquee(Int.MAX_VALUE),
-                maxLines = 1,
-                fontSize = 13.sp
-            )
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                if (item.id in ui.selected) {
-                    Glyph(R.drawable.ic_check, Modifier.size(16.dp), label = "Выбрано")
-                } else if (ui.selected.isEmpty()) {
-                    IconButton(actions, Modifier.size(20.dp, 44.dp)) {
-                        Glyph(R.drawable.ic_more, Modifier.size(16.dp), label = "Действия ${item.name}")
-                    }
-                }
-            }
-        }
-        return
-    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (!grid) EntryArt(item, page, false)
-        Label(item, page, grid, Modifier.weight(1f).padding(start = if (grid) 3.dp else 12.dp))
+        val inset = when {
+            !grid -> 12.dp
+            item.folder != null -> 0.dp
+            else -> 3.dp
+        }
+        Label(item, page, grid, Modifier.weight(1f).padding(start = inset))
+        ItemActions(item, ui, actions)
+    }
+}
+
+@Composable
+private fun ItemActions(item: Item, ui: Browser, actions: () -> Unit) {
+    Box(Modifier.size(tileActionSize), contentAlignment = Alignment.Center) {
         if (item.id in ui.selected) {
             Glyph(R.drawable.ic_check, label = "Выбрано")
         } else if (ui.selected.isEmpty()) {
-            IconButton(actions, Modifier.size(34.dp, 48.dp)) {
-                Glyph(R.drawable.ic_more, Modifier.size(21.dp), label = "Действия ${item.name}")
+            IconButton(actions, Modifier.size(tileActionSize)) {
+                Glyph(R.drawable.ic_more, Modifier.size(TabelStyle.icon), label = "Действия ${item.name}")
             }
         }
     }

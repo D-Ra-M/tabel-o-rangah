@@ -50,7 +50,7 @@ internal fun EditorMenu(session: EditorSession, ui: EditorUi, enabled: Boolean, 
             enabled = enabled && session.rows.isNotEmpty(),
             onClick = {
                 dismiss()
-                ui.delete(session.rows.map { it.id }.toSet())
+                ui.delete(session.rows.map { it.id }.toSet(), clear = true)
             }
         )
     }

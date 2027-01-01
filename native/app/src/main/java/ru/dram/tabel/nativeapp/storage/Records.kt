@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import ru.dram.tabel.nativeapp.ranking.MAX_COUNT
+import ru.dram.tabel.nativeapp.ranking.Mark
 
 @Entity(
     tableName = "folders",
@@ -63,6 +64,16 @@ data class Counts(
     }
 
     fun values() = listOf(five, four, three, two, one, late, absent)
+
+    fun increment(mark: Mark): Counts = when (mark) {
+        Mark.Five -> copy(five = five + 1)
+        Mark.Four -> copy(four = four + 1)
+        Mark.Three -> copy(three = three + 1)
+        Mark.Two -> copy(two = two + 1)
+        Mark.One -> copy(one = one + 1)
+        Mark.Late -> copy(late = late + 1)
+        Mark.Absent -> copy(absent = absent + 1)
+    }
 }
 
 @Entity(
@@ -95,6 +106,19 @@ data class FolderLock(@PrimaryKey val folderId: Long, val keyRef: String)
 data class Draft(
     @PrimaryKey val participantId: Long,
     val baseRevision: Long,
+    @Embedded val counts: Counts,
+)
+
+@Entity(
+    tableName = "history",
+    primaryKeys = ["participantId", "revision"],
+    foreignKeys = [ForeignKey(Participant::class, ["id"], ["participantId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("savedAt")],
+)
+data class Change(
+    val participantId: Long,
+    val revision: Long,
+    val savedAt: Long,
     @Embedded val counts: Counts,
 )
 

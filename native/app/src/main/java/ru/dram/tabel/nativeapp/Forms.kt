@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,11 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Suppress("LongParameterList")
@@ -68,19 +64,14 @@ internal fun FormField(
         } else {
             KeyboardOptions.Default
         },
-        shape = RoundedCornerShape(15.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceVariant,
             unfocusedContainerColor = colors.surfaceVariant,
-            unfocusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = colors.outline,
             focusedBorderColor = colors.primary
         )
     )
-}
-
-@Composable
-internal fun FormError(message: String) {
-    Text(message, Modifier.fillMaxWidth(), MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -99,7 +90,7 @@ internal fun FormButton(
         interactionSource = presses,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressFeedback(presses),
         enabled = enabled,
-        shape = RoundedCornerShape(24.dp),
+        shape = TabelStyle.buttonShape,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
         colors = when {
             cancel -> ButtonDefaults.buttonColors(colors.surfaceVariant, colors.onSurface)
@@ -107,7 +98,7 @@ internal fun FormButton(
             else -> ButtonDefaults.buttonColors()
         }
     ) {
-        Glyph(icon, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+        Glyph(icon, modifier = Modifier.padding(end = TabelStyle.buttonGap).size(TabelStyle.buttonIcon))
         content()
     }
 }
@@ -125,7 +116,7 @@ internal fun InlineAction(
         modifier = Modifier.heightIn(min = 48.dp),
         shape = MaterialTheme.shapes.medium
     ) {
-        Glyph(icon, modifier = Modifier.padding(end = 6.dp).size(20.dp))
+        Glyph(icon, modifier = Modifier.padding(end = TabelStyle.buttonGap).size(TabelStyle.buttonIcon))
         content()
     }
 }

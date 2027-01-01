@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 private const val CARD_HEIGHT = 0.72f
+internal const val CLOSE_SCRIM_ALPHA = 0.65f
 private const val MAX_ZOOM = 5f
 
 @Composable
@@ -73,13 +76,7 @@ internal fun PhotoViewer(
                         loading -> CircularProgressIndicator()
                         else -> Text("Не удалось открыть фото", color = Color.White)
                     }
-                    IconButton(close, Modifier.align(Alignment.TopEnd)) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.ui.res.painterResource(R.drawable.ic_close),
-                            "Закрыть фото",
-                            tint = Color.White
-                        )
-                    }
+                    ClosePhoto(close, Modifier.align(Alignment.TopEnd))
                 }
                 Row(Modifier.fillMaxWidth().padding(6.dp)) {
                     TextButton(replace, Modifier.weight(1f)) { Text("Заменить фото") }
@@ -114,4 +111,19 @@ private fun ZoomPhoto(image: ImageBitmap) {
             translationY = offset.y
         }
     )
+}
+
+@Composable
+private fun ClosePhoto(close: () -> Unit, modifier: Modifier) {
+    IconButton(
+        onClick = close,
+        modifier = modifier.padding(8.dp).size(48.dp)
+            .background(Color.Black.copy(alpha = CLOSE_SCRIM_ALPHA), CircleShape)
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(R.drawable.ic_close),
+            "Закрыть фото",
+            tint = Color.White
+        )
+    }
 }

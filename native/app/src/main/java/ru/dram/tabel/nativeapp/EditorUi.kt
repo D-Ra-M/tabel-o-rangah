@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -42,7 +41,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -53,6 +51,8 @@ internal class EditorUi {
     var portrait by mutableStateOf<EditorRow?>(null)
     var selecting by mutableStateOf(false)
     var selection by mutableStateOf(emptySet<Long>())
+    var clearing by mutableStateOf(false)
+        private set
     var removing by mutableStateOf(emptySet<Long>())
     var title by mutableStateOf(false)
     var naming by mutableStateOf(false)
@@ -82,7 +82,8 @@ internal class EditorUi {
         selection = if (id in selection) selection - id else selection + id
     }
 
-    fun delete(ids: Set<Long>) {
+    fun delete(ids: Set<Long>, clear: Boolean = false) {
+        clearing = clear
         removing = ids
     }
 
@@ -220,21 +221,12 @@ private fun EditorStatus(session: EditorSession) {
 
 @Composable
 private fun EditorActions(session: EditorSession, ui: EditorUi) {
-    val addPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val menuPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val enabled = !session.busy && !session.failed
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        androidx.compose.material3.Button(
-            onClick = {
-                ui.query = null
-                ui.rename(null)
-            },
-            interactionSource = addPress,
-            modifier = Modifier.height(55.dp).pressFeedback(addPress),
-            enabled = enabled
-        ) {
-            Glyph(R.drawable.ic_add, modifier = Modifier.padding(end = 6.dp))
-            Text("Добавить")
+        PrimaryAction("Добавить", R.drawable.ic_add, enabled) {
+            ui.query = null
+            ui.rename(null)
         }
         Box {
             androidx.compose.material3.Surface(
@@ -244,7 +236,7 @@ private fun EditorActions(session: EditorSession, ui: EditorUi) {
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
                 interactionSource = menuPress,
-                modifier = Modifier.size(55.dp).pressFeedback(menuPress)
+                modifier = Modifier.size(TabelStyle.actionHeight).pressFeedback(menuPress)
             ) {
                 Box(contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_more, label = "Действия таблицы") }
             }
@@ -311,8 +303,8 @@ private fun ConfirmRemoval(session: EditorSession, ui: EditorUi) {
             close()
             if (!ui.selecting) ui.menu = true
         },
-        title = { Text(if (ui.removing.size == session.rows.size) "Очистить таблицу?" else "Удалить строки?") },
-        text = { InfoCard("Выбрано ${ui.removing.size}. Строки и их фотографии будут удалены безвозвратно.") },
+        title = { Text(removalTitle(ui.removing.size, ui.clearing)) },
+        text = { InfoCard(removalMessage(ui.removing.size, ui.clearing)) },
         confirmButton = {
             FormButton(icon = R.drawable.ic_trash, enabled = !session.busy && !session.failed, onClick = {
                 session.remove(ui.removing)
@@ -393,10 +385,8 @@ private fun SheetTitle(session: EditorSession, close: () -> Unit) {
                 val updated = format.format(session.sheet.updatedAt)
                 Text(
                     "Создано $created · Изменено $updated",
-                    fontSize = 10.sp,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },

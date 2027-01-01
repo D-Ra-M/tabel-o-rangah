@@ -62,7 +62,7 @@ private fun PhotoActions(session: EditorSession, ui: EditorUi, target: EditorRow
     }
     SheetPanel(close, { Text("Фотография") }, {}, {
         Column {
-            if (file != null) MenuLine(R.drawable.ic_camera, "Открыть фото") { viewing = true }
+            if (file != null) MenuLine(R.drawable.ic_eye, "Открыть фото") { viewing = true }
             MenuLine(R.drawable.ic_camera, if (file == null) "Выбрать фото" else "Заменить фото", click = replace)
             if (file != null) MenuLine(R.drawable.ic_trash, "Убрать фото", click = remove)
         }

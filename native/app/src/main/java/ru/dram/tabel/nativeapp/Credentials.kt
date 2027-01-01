@@ -5,9 +5,12 @@ import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -28,9 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.withResumed
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import ru.dram.tabel.nativeapp.security.FolderProtection
 import ru.dram.tabel.nativeapp.security.Kind
 import ru.dram.tabel.nativeapp.security.LockState
@@ -39,17 +40,9 @@ import ru.dram.tabel.nativeapp.security.Update
 import ru.dram.tabel.nativeapp.security.Verdict
 import ru.dram.tabel.nativeapp.security.authenticate
 import ru.dram.tabel.nativeapp.security.hasBiometry
-import ru.dram.tabel.nativeapp.security.uptime
+import ru.dram.tabel.nativeapp.security.hasClassTwoOrBetter
+import ru.dram.tabel.nativeapp.security.systemLogin
 import ru.dram.tabel.nativeapp.storage.TabelDatabase
-
-private const val SECOND = 1000L
-private const val MINUTE = 60L
-
-internal fun waitText(pause: Long): String {
-    val seconds = (pause + SECOND - 1) / SECOND
-    val wait = if (seconds < MINUTE) "$seconds сек." else "${(seconds + MINUTE - 1) / MINUTE} мин."
-    return "Повторите через $wait"
-}
 
 internal class Credentials(val item: Challenge) {
     var action by mutableStateOf(item.action)
@@ -59,7 +52,12 @@ internal class Credentials(val item: Challenge) {
     val full get() = item.folder.id == 0L && opening
     val title get() = if (changing) "Сохранить" else action.title
     val update get() = when (action) {
-        GateAction.Bio -> if (bio) Update.Strong else Update.Off
+        GateAction.Bio -> when {
+            bio && face -> Update.Both
+            bio -> Update.Strong
+            face -> Update.Face
+            else -> Update.Off
+        }
         GateAction.Change -> Update.Password
         else -> Update.None
     }
@@ -70,17 +68,12 @@ internal class Credentials(val item: Challenge) {
     var input by mutableStateOf("")
     var repeat by mutableStateOf("")
     var kind by mutableStateOf(Kind.Password)
+    var face by mutableStateOf(false)
     var prompting by mutableStateOf(false)
     val pinSize get() = lock?.digits?.takeIf { it > 0 } ?: kind.digits
     val showBack get() = code.isEmpty() && (!opening || recovery)
     val pinEntry get() = !recovery && kind.digits > 0
-    val auto get() = full && !recovery && lock?.let { it.kind == Kind.Pattern || it.digits > 0 } == true
-    val wrong get() = "Неверно введён " + when {
-        recovery -> "код восстановления"
-        pinEntry -> "PIN-код"
-        kind == Kind.Pattern -> "ключ"
-        else -> "пароль"
-    }
+    val autoPin get() = full && !recovery && (lock?.digits ?: 0) > 0
     var bio by mutableStateOf(false)
     var recovery by mutableStateOf(false)
     val valid get() = lock != null && !busy && when {
@@ -90,17 +83,12 @@ internal class Credentials(val item: Challenge) {
     }
 
     fun prompt(activity: FragmentActivity, state: LockState, done: (LockState) -> Unit) {
-        val alias = state.alias
-        if (prompting || alias == null) return
+        if (prompting) return
         prompting = true
-        val started = activity.authenticate(alias) {
+        val result: (Boolean) -> Unit = {
             if (it && !busy && !recovery) done(state) else prompting = false
         }
-        if (!started) {
-            prompting = false
-            error = "Биометрия на телефоне изменилась. Войдите другим способом, " +
-                "затем выключите и включите её в меню пароля."
-        }
+        if (state.face) activity.systemLogin(result) else state.alias?.let { activity.authenticate(it, result) }
     }
 
     fun back(cancel: (Boolean) -> Unit) {
@@ -114,6 +102,7 @@ internal class Credentials(val item: Challenge) {
         } else if (action == GateAction.Bio) {
             action = GateAction.Manage
             bio = lock?.alias != null
+            face = lock?.face == true
             reset(kind)
         } else if (item.action == GateAction.Manage && action != GateAction.Manage) {
             changing = false
@@ -127,11 +116,11 @@ internal class Credentials(val item: Challenge) {
 
     fun dismiss(cancel: (Boolean) -> Unit, done: (LockState) -> Unit) {
         if (busy) return
-        when {
-            code.isNotEmpty() -> lock?.let(done)
-            full -> back(cancel)
-            else -> cancel(false)
-        }
+        if (code.isEmpty()) cancel(false) else lock?.let(done)
+    }
+
+    fun selectMethod(next: Kind) {
+        if (!busy && next != kind) reset(next)
     }
 
     fun reset(next: Kind) {
@@ -146,6 +135,7 @@ internal class Credentials(val item: Challenge) {
             lock = it
             kind = it.kind
             bio = it.alias != null
+            face = it.face
             if (setup && it.enabled && code.isEmpty()) done(it)
             if (item.action == GateAction.Resume && !it.enabled) done(it)
         }.onFailure { error = "Не удалось проверить защиту" }
@@ -165,8 +155,11 @@ internal class Credentials(val item: Challenge) {
         busy = true
         error = ""
         runCatching {
-            if (setup) {
-                val generated = if (changing) protection.replace(input, kind) else protection.enable(input, bio, kind)
+            if (changing) {
+                protection.replace(input, kind)
+                done(protection.state())
+            } else if (setup) {
+                val generated = protection.enable(input, bio, kind, face)
                 lock = LockState(true, kind = kind)
                 item.savedCode = generated
                 lock = protection.state()
@@ -174,15 +167,19 @@ internal class Credentials(val item: Challenge) {
                 val remove = recovery || action == GateAction.Remove
                 when (protection.verify(input, remove, recovery, update)) {
                     Verdict.Granted -> accepted(protection, done)
-                    Verdict.Delayed -> error = waitText(protection.pause)
+                    Verdict.Delayed -> error = "Повторите через 30 секунд"
                     Verdict.Denied -> {
                         input = ""
-                        error = wrong
+                        error = if (pinEntry) {
+                            "Неверный PIN-код"
+                        } else {
+                            "Неверный пароль, PIN или ключ"
+                        }
                     }
                 }
             }
         }.onFailure { error = "Не удалось изменить доступ" }
-        if (auto) input = ""
+        if (autoPin) input = ""
         busy = false
     }
 }
@@ -194,28 +191,23 @@ internal fun LockSheet(
     cancel: (Boolean) -> Unit,
     done: (LockState) -> Unit
 ) {
-    val protection = remember(item) { FolderProtection(TabelDatabase.get(activity), item.folder.id, activity.uptime()) }
+    val protection = remember(item) { FolderProtection(TabelDatabase.get(activity), item.folder.id) }
     val form = remember(item) { Credentials(item) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(item) {
         form.initialize(protection, done)
         val state = form.lock
-        if (form.opening && state?.alias != null && !item.prompted) {
+        if (form.opening && state?.biometric == true && !item.prompted) {
             activity.lifecycle.withResumed {
                 item.prompted = true
                 form.prompt(activity, state, done)
             }
         }
     }
-    val submit: () -> Unit = {
-        // Turning the screen off must not lose a recovery code of a lock that is already being written.
-        scope.launch { withContext(NonCancellable) { form.submit(protection, done) } }
-    }
-    // A sheet that grows on the last frame of its opening stays below the screen edge, so open it loaded.
-    if (!form.full && form.lock == null && form.error.isEmpty()) return
+    val submit: () -> Unit = { scope.launch { form.submit(protection, done) } }
     when {
         form.action == GateAction.Manage -> PasswordMenu(activity, form, cancel)
-        form.full && !form.recovery && form.code.isEmpty() -> Login(activity, form, cancel, done, submit)
+        form.full && !form.recovery -> Login(activity, form, cancel, done, submit)
         else -> CredentialPanel(activity, form, cancel, done, submit)
     }
 }
@@ -237,7 +229,7 @@ private fun CredentialPanel(
                 null
             },
             canHide = { !form.busy },
-            onDismissRequest = { form.dismiss(cancel, done) },
+            onDismissRequest = { if (form.full) form.back(cancel) else form.dismiss(cancel, done) },
             title = {
                 val recovery = form.recovery || form.code.isNotEmpty()
                 Text(if (recovery) "Код восстановления" else item.folder.name, maxLines = 2)
@@ -247,12 +239,10 @@ private fun CredentialPanel(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (form.code.isEmpty() && form.lock != null) {
-                        Fields(activity, form, done, submit)
-                    } else {
-                        if (form.code.isNotEmpty()) RecoveryCode(form.code)
-                        if (form.error.isNotEmpty()) FormError(form.error)
-                    }
+                    if (form.code.isNotEmpty()) {
+                        RecoveryCode(form.code)
+                    } else if (form.lock != null) Fields(activity, form, done)
+                    if (form.error.isNotEmpty()) Text(form.error, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = if (form.code.isNotEmpty()) {
@@ -296,19 +286,21 @@ private fun RecoveryCode(code: String) {
 }
 
 @Composable
-private fun Fields(
-    activity: FragmentActivity,
-    form: Credentials,
-    done: (LockState) -> Unit,
-    submit: () -> Unit
-) {
-    val supported = remember { activity.hasBiometry() }
+internal fun Fields(activity: FragmentActivity, form: Credentials, done: (LockState) -> Unit) {
+    val supported = remember { activity.hasBiometry() || activity.hasClassTwoOrBetter() }
     if (form.setup) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(Kind.Password, Kind.Pin, Kind.Pattern).forEach {
-                FilterChip(form.kind == it, { form.reset(it) }, {
-                    Text(it.title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }, enabled = !form.busy)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(Kind.Password, Kind.Pin, Kind.Pattern).forEach { method ->
+                FilterChip(
+                    selected = form.kind == method,
+                    onClick = { form.selectMethod(method) },
+                    label = { Text(method.title, style = MaterialTheme.typography.labelMedium) },
+                    enabled = !form.busy
+                )
             }
         }
         if (form.kind == Kind.Password) InfoCard("Минимум 6 символов")
@@ -316,16 +308,14 @@ private fun Fields(
     if (!form.recovery && form.item.action == GateAction.Manage) {
         InfoCard(if (form.changing) "Новый способ входа" else "Подтвердите текущий способ входа")
     }
-    Entry(form, submit)
-    if (form.error.isNotEmpty()) FormError(form.error)
-    AccessOptions(activity, form, done, supported)
-}
-
-@Composable
-internal fun Entry(form: Credentials, submit: () -> Unit) {
     key(form.kind, form.recovery) {
-        if (form.kind == Kind.Pattern && !form.recovery) PatternPad(form, submit) else EntryFields(form)
+        when {
+            form.recovery -> EntryFields(form)
+            form.kind == Kind.Pattern -> PatternPad(form)
+            else -> EntryFields(form)
+        }
     }
+    AccessOptions(activity, form, done, supported)
 }
 
 @Composable
@@ -342,7 +332,7 @@ internal fun AccessOptions(
         return
     }
     val state = checkNotNull(form.lock)
-    val enabled = form.opening && state.alias != null
+    val enabled = form.opening && state.biometric
     fun login() = form.prompt(activity, state, done)
     if (form.recovery) return
     Row {

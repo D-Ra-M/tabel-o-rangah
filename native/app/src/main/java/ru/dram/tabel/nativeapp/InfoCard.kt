@@ -16,7 +16,7 @@ internal fun InfoCard(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         shape = MaterialTheme.shapes.medium,
-        color = colors.surfaceContainerHigh,
+        color = colors.surfaceVariant,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {

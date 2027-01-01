@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun Glyph(id: Int, modifier: Modifier = Modifier, label: String? = null) {
-    Icon(painterResource(id), label, modifier)
+    Icon(painterResource(id), label, modifier.size(TabelStyle.icon))
 }
 
 @Composable
@@ -57,7 +57,7 @@ internal fun EmptyNotice(id: Int, label: String) {
 internal fun SheetPanel(
     onDismissRequest: () -> Unit,
     title: @Composable () -> Unit,
-    confirmButton: @Composable () -> Unit,
+    confirmButton: (@Composable () -> Unit)?,
     text: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null,
     top: Boolean = false,
@@ -91,51 +91,49 @@ internal fun SheetPanel(
 private fun PanelContents(
     onDismissRequest: () -> Unit,
     title: @Composable () -> Unit,
-    confirmButton: @Composable () -> Unit,
+    confirmButton: (@Composable () -> Unit)?,
     text: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)?
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).padding(start = 10.dp)) {
+            Box(Modifier.weight(1f)) {
                 androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.titleLarge, title)
             }
             IconButton(onDismissRequest) { Glyph(R.drawable.ic_close, label = "Закрыть") }
         }
         Box(Modifier.weight(1f, fill = false).padding(vertical = 10.dp)) { text() }
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f && dismissButton != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                confirmButton()
-                dismissButton()
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (dismissButton != null) {
-                    Box(Modifier.weight(1f)) { dismissButton() }
-                }
-                Box(Modifier.weight(1f)) { confirmButton() }
-            }
-        }
+        DialogActions(confirmButton, dismissButton)
     }
 }
 
 @Composable
 internal fun MenuLine(icon: Int, label: String, enabled: Boolean = true, click: () -> Unit) {
     val presses = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val destructive = icon == R.drawable.ic_trash
     TextButton(
         onClick = click,
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+            contentColor = if (destructive) colors.error else colors.primary
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         interactionSource = presses,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).pressFeedback(presses),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).pressFeedback(presses),
         shape = MaterialTheme.shapes.medium
     ) {
-        Glyph(icon, modifier = Modifier.padding(end = 14.dp))
+        Glyph(icon, modifier = Modifier.padding(end = TabelStyle.iconGap))
         Text(
             label,
             Modifier.weight(1f),
             textAlign = TextAlign.Start,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+            color = when {
+                !enabled -> colors.onSurface.copy(alpha = 0.38f)
+                destructive -> colors.error
+                else -> colors.onSurface
+            }
         )
     }
 }

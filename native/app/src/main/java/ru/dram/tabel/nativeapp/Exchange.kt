@@ -1,15 +1,20 @@
 package ru.dram.tabel.nativeapp
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -30,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +86,7 @@ internal fun work(): Work {
 }
 
 @Composable
-internal fun Exchange(model: CatalogModel, ui: Browser) {
+internal fun Exchange(model: CatalogModel, ui: Browser, drawer: (() -> Unit)?) {
     val job = work()
     var menu by ui.menuState
     var mode by rememberSaveable { mutableStateOf<Mode?>(null) }
@@ -97,11 +103,12 @@ internal fun Exchange(model: CatalogModel, ui: Browser) {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::load) }
-    LaunchedEffect(model.incoming, job.busy) {
-        val source = model.incoming
-        if (source != null && !job.busy) {
-            model.incoming = null
-            load(source)
+    LaunchedEffect(Unit) {
+        val intent = (job.context as? Activity)?.intent
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val source = intent.data
+            intent.data = null
+            if (source?.scheme == "content") load(source)
         }
     }
     PressIcon({
@@ -109,7 +116,7 @@ internal fun Exchange(model: CatalogModel, ui: Browser) {
         menu = true
     }, enabled = !job.busy) { Glyph(R.drawable.ic_more, label = "Действия") }
     if (menu) {
-        ExchangeMenu(model, ui, { menu = false }) {
+        ExchangeMenu(model, ui, drawer, { menu = false }) {
             mode = it
         }
     }
@@ -159,8 +166,8 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
     val job = work()
     var versions by remember { mutableStateOf(emptyList<Stamp>()) }
     var rows by remember { mutableStateOf<ru.dram.tabel.nativeapp.storage.HistoryPage?>(null) }
-    var asked by remember { mutableStateOf(false) }
 
+    val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
     LaunchedEffect(sheet.id) {
         job.run("История недоступна", {
             job.db.withTransaction {
@@ -168,23 +175,26 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
                 job.db.versions().list(sheet.id)
             }
         }) { versions = it }
-        asked = true
     }
-    // A sheet that grows on the last frame of its opening stays below the screen edge, so open it loaded.
-    if (!asked || versions.isEmpty() && job.busy) return
     SheetPanel(
         onDismissRequest = { if (!job.busy) done() },
         title = { Text("История · " + sheet.name) },
         text = {
             val people = rows
             if (people == null) {
-                VersionList(versions) { stamp ->
-                    job.run("Версия недоступна", {
-                        job.db.withTransaction { job.db.versions().page(stamp.id, sheet.id) }
-                    }) { rows = it }
+                LazyColumn {
+                    if (versions.isEmpty()) item { Text(if (job.busy) "Загрузка…" else "История пуста") }
+                    items(versions.size) { i ->
+                        val stamp = versions[i]
+                        MenuLine(R.drawable.ic_calendar, format.format(stamp.time)) {
+                            job.run("Версия недоступна", {
+                                job.db.withTransaction { job.db.versions().page(stamp.id, sheet.id) }
+                            }) { rows = it }
+                        }
+                    }
                 }
             } else {
-                VersionPage(people.rows, model.directory.locks.any { it.id == -sheet.id })
+                VersionPage(people.rows)
             }
         },
         back = {
@@ -194,75 +204,79 @@ internal fun Versions(model: CatalogModel, sheet: Sheet, close: () -> Unit, done
             }
         },
         dismissButton = { FormButton(done, !job.busy, R.drawable.ic_close) { Text("Отмена") } },
-        confirmButton = {
-            val people = rows
-            if (people != null) {
+        confirmButton = rows?.let { people ->
+            {
                 FormButton({
                     job.run("Копия не создана", {
                         val group = Group(sheet.name, people.rows, weights = people.weights)
-                        Importer(job.context, job.db).load(listOf(group), sheet.folderId, protect = sheet.id)
+                        Importer(job.context, job.db).load(listOf(group), sheet.folderId)
                     }) {
                         model.open(sheet.folderId)
                         done()
                     }
-                }, !job.busy) { Text("Восстановить", maxLines = 1) }
+                }, !job.busy) { Text("Создать копию") }
             }
         }
     )
 }
 
+@Suppress("MagicNumber")
 @Composable
-private fun VersionList(versions: List<Stamp>, open: (Stamp) -> Unit) {
-    val format = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
-    LazyColumn {
-        if (versions.isEmpty()) item { Text("История пуста") }
-        items(versions.size) { i ->
-            val stamp = versions[i]
-            MenuLine(R.drawable.ic_calendar, format.format(stamp.time)) { open(stamp) }
-        }
-    }
-}
-
-@Composable
-private fun VersionPage(rows: List<SavedRow>, locked: Boolean) {
+private fun VersionPage(rows: List<SavedRow>) {
+    val scroll = rememberScrollState()
     Column {
-        HistoryLine("Имя", listOf("5", "4", "3", "2", "1", "О", "Н"), true)
-        LazyColumn(Modifier.weight(1f, fill = false)) {
-            if (rows.isEmpty()) item { Text("Пустая таблица", Modifier.padding(12.dp)) }
-            items(rows.size) {
-                val row = rows[it]
-                HistoryLine(row.name, row.counts.values().map { value -> value.toString() }, false)
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+            val minimum = with(androidx.compose.ui.platform.LocalDensity.current) { 40.sp.toDp() }
+            val cell = maxOf(minimum, maxWidth / 10)
+            val columns = Modifier.horizontalScroll(scroll).width(cell * 7)
+            Column {
+                HistoryLine("Имя", listOf("5", "4", "3", "2", "1", "О", "Н"), columns, true)
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    if (rows.isEmpty()) item { Text("Пустая таблица", Modifier.padding(12.dp)) }
+                    items(rows.size) {
+                        val row = rows[it]
+                        HistoryLine(row.name, row.counts.values().map { it.toString() }, columns, false)
+                    }
+                }
             }
         }
-        InfoCard(if (locked) "Восстановление создаст копию с тем же паролем" else "Восстановление создаст копию")
+        InfoCard("Восстановление создаст копию")
     }
 }
 
 @Composable
 @Suppress("MagicNumber")
-private fun HistoryLine(name: String, values: List<String>, header: Boolean) {
+private fun HistoryLine(name: String, values: List<String>, modifier: Modifier, header: Boolean) {
     val colors = MaterialTheme.colorScheme
     val background = if (header) colors.primaryContainer else colors.surface
     Row(
         Modifier.fillMaxWidth().background(background, MaterialTheme.shapes.small).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(name, Modifier.weight(3f).padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
-        values.forEach {
-            Text(
-                it,
-                Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (header) colors.primary else colors.onSurface
-            )
+        Text(name, Modifier.fillMaxWidth(0.3f).padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
+        Row(modifier) {
+            values.forEach {
+                Text(
+                    it,
+                    Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (header) colors.primary else colors.onSurface
+                )
+            }
         }
     }
     androidx.compose.material3.HorizontalDivider()
 }
 
 @Composable
-private fun ExchangeMenu(model: CatalogModel, ui: Browser, close: () -> Unit, select: (Mode) -> Unit) {
+private fun ExchangeMenu(
+    model: CatalogModel,
+    ui: Browser,
+    drawer: (() -> Unit)?,
+    close: () -> Unit,
+    select: (Mode) -> Unit
+) {
     val page = model.directory
     val all = page.folders.map { it.id }.toSet() + page.cards.map { -it.sheet.id }
     fun action(block: () -> Unit) {
@@ -271,6 +285,7 @@ private fun ExchangeMenu(model: CatalogModel, ui: Browser, close: () -> Unit, se
     }
     SheetPanel(close, { Text("Действия") }, {}, {
         Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
+            if (drawer != null) NavigationActions(model, ui, drawer, close)
             MenuLine(R.drawable.ic_grid, "Вид") { action { ui.popup = Popup.View } }
             if (page.bin) {
                 MenuLine(R.drawable.ic_trash, "Очистить корзину", all.isNotEmpty()) {

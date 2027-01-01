@@ -1,7 +1,6 @@
 package ru.dram.tabel.nativeapp
 
 import android.content.Context
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -13,7 +12,11 @@ import java.io.IOException
 internal const val SQL_BATCH = 500
 internal enum class Operation { Move, Trash, Restore, Erase }
 
-internal fun totals(tree: List<Folder>, parents: List<Long>): Map<Long, String> {
+internal data class FolderTotals(val folders: Int, val tables: Int) {
+    fun caption() = "Папок $folders · Таблиц $tables"
+}
+
+internal fun totals(tree: List<Folder>, parents: List<Long>): Map<Long, FolderTotals> {
     val children = tree.groupBy { it.parentId }
     val counts = parents.groupingBy { it }.eachCount().toMutableMap()
     val sub = mutableMapOf<Long, Int>()
@@ -25,7 +28,7 @@ internal fun totals(tree: List<Folder>, parents: List<Long>): Map<Long, String> 
         sub[parent] = sub.getOrDefault(parent, 0) + 1 + sub.getOrDefault(node.id, 0)
         counts[parent] = counts.getOrDefault(parent, 0) + counts.getOrDefault(node.id, 0)
     }
-    return work.associate { it.id to "Папок ${sub[it.id] ?: 0} · Таблиц ${counts[it.id] ?: 0}" }
+    return work.associate { it.id to FolderTotals(sub[it.id] ?: 0, counts[it.id] ?: 0) }
 }
 
 internal enum class Order(val label: String) {
@@ -52,10 +55,7 @@ internal data class Layout(val grid: Boolean, val order: Order, val reverse: Boo
     }
 }
 
-/** A damaged settings file is replaced with defaults. Tables are stored separately. */
-internal val defaultSettings = ReplaceFileCorruptionHandler { emptyPreferences() }
-
-internal val Context.catalog by preferencesDataStore("catalog", corruptionHandler = defaultSettings)
+internal val Context.catalog by preferencesDataStore("catalog")
 
 internal class Display(context: Context) {
     private val store = context.catalog

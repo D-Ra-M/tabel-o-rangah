@@ -7,6 +7,14 @@ import ru.dram.tabel.nativeapp.storage.Sheet
 
 class MenuTest {
     @Test
+    fun dialogButtonsStackWhenEitherLabelExceedsHalfWidth() {
+        assertEquals(true, actionsFit(286, 6, 90, 140))
+        assertEquals(false, actionsFit(285, 6, 90, 140))
+        assertEquals(false, actionsFit(286, 6, 141, 90))
+        assertEquals(true, actionsFit(500, 6, 140, 180))
+    }
+
+    @Test
     fun singleTableControlsDependOnEntryPoint() {
         val cards = listOf(CardData(Sheet("А", id = 1), emptyList(), 0))
         assertEquals(true, TableChoice(cards, true).single)

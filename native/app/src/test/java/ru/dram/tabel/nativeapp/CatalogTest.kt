@@ -49,8 +49,8 @@ class CatalogTest {
     fun countsIncludeEveryVisibleDescendant() {
         val folders = listOf(Folder("A", id = 1), Folder("B", 1, id = 2), Folder("C", 2, id = 3))
         val result = totals(folders, listOf(1L, 3L, 3L))
-        assertEquals("Папок 2 · Таблиц 3", result[1L])
-        assertEquals("Папок 0 · Таблиц 2", result[3L])
+        assertEquals("Папок 2 · Таблиц 3", result[1L]?.caption())
+        assertEquals("Папок 0 · Таблиц 2", result[3L]?.caption())
     }
 
     @Test

@@ -1,6 +1,5 @@
 package ru.dram.tabel.nativeapp
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,83 +10,57 @@ import ru.dram.tabel.nativeapp.storage.Folder
 
 class LockTest {
     @Test
+    fun selectingCurrentMethodKeepsBothEntries() {
+        val form = Credentials(Challenge(Folder("Тест"), GateAction.Create))
+        listOf(Kind.Password, Kind.Pin, Kind.Pattern).forEach { method ->
+            form.selectMethod(method)
+            assertTrue(form.kind == method)
+            assertTrue(form.input.isEmpty() && form.repeat.isEmpty())
+            form.input = "123456"
+            form.repeat = "123456"
+            form.selectMethod(method)
+            assertTrue(form.input == "123456" && form.repeat == "123456")
+        }
+    }
+
+    @Test
+    fun busyFormKeepsCurrentMethod() {
+        val form = Credentials(Challenge(Folder("Тест"), GateAction.Create))
+        form.busy = true
+        form.selectMethod(Kind.Pattern)
+        assertTrue(form.kind == Kind.Password)
+    }
+
+    @Test
     fun automaticPinNeedsKnownLengthAndSkipsRecovery() {
         val form = Credentials(Challenge(Folder("Приложение"), GateAction.Resume))
         form.reset(Kind.Pin)
         form.lock = LockState(true, kind = Kind.Pin)
-        assertFalse(form.auto)
+        assertFalse(form.autoPin)
         for (size in 4..6) {
             form.lock = LockState(true, kind = Kind.Pin, digits = size)
-            assertTrue(form.auto && form.pinSize == size)
+            assertTrue(form.autoPin && form.pinSize == size)
         }
         form.recovery = true
-        assertFalse(form.auto)
+        assertFalse(form.autoPin)
         form.back { error("Unexpected exit") }
-        assertTrue(form.auto)
+        assertTrue(form.autoPin)
     }
 
     @Test
-    fun patternOpensTheAppWithoutAButton() {
-        val state = LockState(true, kind = Kind.Pattern)
-        fun form(item: Challenge) = Credentials(item).also {
-            it.lock = state
-            it.reset(Kind.Pattern)
-        }
-        val app = form(Challenge(Folder("Приложение"), GateAction.Resume))
-        assertTrue(app.auto)
-        app.recovery = true
-        assertFalse(app.auto)
-        assertFalse(form(Challenge(Folder("Тест", id = 1), GateAction.Open)).auto)
-    }
-
-    @Test
-    fun errorNamesTheUsedMethod() {
-        val form = Credentials(Challenge(Folder("Тест", id = 1), GateAction.Open))
-        val names = mapOf(Kind.Password to "пароль", Kind.Pin to "PIN-код", Kind.Pattern to "ключ")
-        names.forEach { (kind, name) ->
-            form.reset(kind)
-            assertEquals("Неверно введён $name", form.wrong)
-        }
-        form.recovery = true
-        assertEquals("Неверно введён код восстановления", form.wrong)
-    }
-
-    @Test
-    fun biometryChoiceAndBack() {
+    fun independentBiometryChoicesAndBack() {
         val form = Credentials(Challenge(Folder("Тест"), GateAction.Manage))
         form.lock = LockState(true)
         form.action = GateAction.Bio
         assertTrue(form.update == Update.Off)
         form.bio = true
         assertTrue(form.update == Update.Strong)
+        form.face = true
+        assertTrue(form.update == Update.Both)
+        form.bio = false
+        assertTrue(form.update == Update.Face)
         form.back { error("Unexpected exit") }
-        assertTrue(!form.bio && form.action == GateAction.Manage)
-    }
-
-    @Test
-    fun unseenRecoveryCodeSurvivesScreenOff() {
-        val unseen = UnseenCodes()
-        val folder = Folder("Тест", id = 1)
-        val interrupted = Challenge(folder, GateAction.Create)
-        unseen.keep(interrupted)
-        // The lock is written while the screen is already off.
-        interrupted.savedCode = "code"
-        val next = Challenge(folder, GateAction.Open)
-        unseen.keep(next)
-        assertTrue(unseen.show(next, enabled = true))
-        assertTrue(next.savedCode == "code")
-        // The second confirmation closes the sheet.
-        assertFalse(unseen.show(next, enabled = true))
-    }
-
-    @Test
-    fun recoveryCodeOfRemovedLockIsForgotten() {
-        val unseen = UnseenCodes()
-        val folder = Folder("Тест", id = 1)
-        unseen.keep(Challenge(folder, GateAction.Create).also { it.savedCode = "code" })
-        assertFalse(unseen.show(Challenge(Folder("Другая", id = 2), GateAction.Open), enabled = true))
-        assertFalse(unseen.show(Challenge(folder, GateAction.Open), enabled = false))
-        assertFalse(unseen.show(Challenge(folder, GateAction.Open), enabled = true))
+        assertTrue(!form.bio && !form.face && form.action == GateAction.Manage)
     }
 
     @Test

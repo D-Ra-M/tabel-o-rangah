@@ -15,12 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +158,7 @@ private fun Actions(model: CatalogModel, ui: Browser) {
     val item = ui.target ?: return
     SheetPanel(
         onDismissRequest = ui::clear,
-        title = { Text(item.name, maxLines = 2) },
+        title = { CatalogTitle(item.name, Modifier, large = false) },
         confirmButton = {},
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -175,25 +172,15 @@ private fun Actions(model: CatalogModel, ui: Browser) {
                 }
                 if (model.directory.bin) {
                     FolderSecurity(item, model, ui)
-                    Action(
-                        {
-                            model.change(setOf(item.id), Operation.Restore)
-                            ui.clear()
-                        },
-                        Icons.Default.Refresh,
-                        secondary = true
-                    ) { Text("Восстановить") }
+                    MenuLine(R.drawable.ic_restore, "Восстановить") {
+                        model.change(setOf(item.id), Operation.Restore)
+                        ui.clear()
+                    }
                 } else {
                     if (item.card != null) {
-                        Action(
-                            { ui.popup = Popup.Versions },
-                            Icons.Default.Refresh,
-                            secondary = true
-                        ) { Text("История") }
+                        MenuLine(R.drawable.ic_restore, "История") { ui.popup = Popup.Versions }
                     }
-                    Action({ ui.name(item.folder != null, item) }, Icons.Default.Edit, secondary = true) {
-                        Text("Переименовать")
-                    }
+                    MenuLine(R.drawable.ic_edit, "Переименовать") { ui.name(item.folder != null, item) }
                     MenuLine(R.drawable.ic_folder, "Переместить") {
                         ui.popup = Popup.Move
                     }
@@ -206,9 +193,9 @@ private fun Actions(model: CatalogModel, ui: Browser) {
                     }
                 }
                 if (!model.directory.bin) FolderSecurity(item, model, ui)
-                Action({
+                MenuLine(R.drawable.ic_trash, "Удалить") {
                     ui.popup = if (model.directory.bin) Popup.Erase else Popup.Trash
-                }, Icons.Default.Delete, secondary = true) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     )

@@ -91,7 +91,9 @@ private val base = Typography()
 private fun androidx.compose.ui.text.TextStyle.wrapped() =
     copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
 
-private val type = base.copy(
+internal val tabelTypography = base.copy(
+    headlineLarge = base.headlineLarge.wrapped().copy(fontSize = 31.sp, fontWeight = FontWeight.Bold),
+    labelMedium = base.labelMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
     bodyLarge = base.bodyLarge.wrapped(),
     bodyMedium = base.bodyMedium.wrapped(),
     bodySmall = base.bodySmall.wrapped(),
@@ -102,10 +104,9 @@ private val type = base.copy(
     labelLarge = base.labelLarge.wrapped().copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
 )
 
-@Composable
-internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
+internal fun tabelColors(dark: Boolean): androidx.compose.material3.ColorScheme {
     val palette = if (dark) night else day
-    val colors = palette.copy(
+    return palette.copy(
         onPrimary = if (dark) Color(NIGHT_INK) else Color.White,
         onPrimaryContainer = palette.primary,
         onBackground = palette.onSurface,
@@ -122,7 +123,12 @@ internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
         secondaryContainer = palette.primaryContainer,
         onSecondaryContainer = palette.primary,
     )
-    MaterialTheme(colorScheme = colors, shapes = shapes, typography = type) { NoticeHost(content) }
+}
+
+@Composable
+internal fun TabelTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val colors = remember(dark) { tabelColors(dark) }
+    MaterialTheme(colorScheme = colors, shapes = shapes, typography = tabelTypography) { NoticeHost(content) }
 }
 
 @Composable
@@ -166,7 +172,7 @@ internal fun Action(
     content: @Composable RowScope.() -> Unit,
 ) {
     val presses = remember { MutableInteractionSource() }
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp).pressFeedback(presses)
+    val modifier = Modifier.fillMaxWidth().heightIn(min = TabelStyle.actionHeight).pressFeedback(presses)
     val body: @Composable RowScope.() -> Unit = {
         ActionMark(icon)
         content()
@@ -218,7 +224,7 @@ private fun ActionMark(icon: ImageVector) {
         "Send" -> R.drawable.ic_share
         else -> null
     }
-    val mark = Modifier.padding(end = 9.dp).size(22.dp)
+    val mark = Modifier.padding(end = TabelStyle.iconGap).size(TabelStyle.icon)
     if (glyph == null) Icon(icon, null, mark) else Glyph(glyph, modifier = mark)
 }
 

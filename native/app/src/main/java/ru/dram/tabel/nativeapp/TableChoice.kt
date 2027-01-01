@@ -49,31 +49,7 @@ internal fun TableList(choice: TableChoice, modifier: Modifier = Modifier) {
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (all.size > 1) {
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        val partial = choice.photos.isNotEmpty() && choice.photos != available
-                        val label = if (partial) {
-                            "С фотографиями · ${choice.photos.size} из ${available.size}"
-                        } else {
-                            "С фотографиями"
-                        }
-                        Text(label, Modifier.weight(1f, fill = false).padding(end = 8.dp))
-                        Switch(
-                            available.isNotEmpty() && choice.photos == available,
-                            { choice.photos = if (it) available else emptySet() },
-                            enabled = available.isNotEmpty()
-                        )
-                    }
-                    TriStateCheckbox(
-                        when (choice.picked) {
-                            all -> ToggleableState.On
-                            emptySet<Long>() -> ToggleableState.Off
-                            else -> ToggleableState.Indeterminate
-                        },
-                        { choice.picked = if (choice.picked == all) emptySet() else all },
-                        Modifier.semantics { contentDescription = "Выбрать все таблицы" }
-                    )
-                }
+                BulkControls(choice, all, available)
             }
         }
         items(choice.cards, key = { it.sheet.id }) { card ->
@@ -163,4 +139,34 @@ internal fun Selection(job: Work, model: CatalogModel, groups: List<Group>, clos
             FormButton(::submit, choice.picked.isNotEmpty() && !job.busy, R.drawable.ic_import) { Text("Загрузить") }
         }
     )
+}
+
+@Composable
+private fun BulkControls(choice: TableChoice, all: Set<Long>, available: Set<Long>) {
+    val selected = choice.picked.intersect(all)
+    val photos = choice.photos.intersect(available)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text("С фотографиями")
+            if (photos.isNotEmpty() && photos != available) {
+                Text("${photos.size} из ${available.size}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Switch(
+            available.isNotEmpty() && photos == available,
+            { choice.photos = if (it) available else emptySet() },
+            Modifier.semantics { contentDescription = "Фотографии всех таблиц" },
+            enabled = available.isNotEmpty()
+        )
+        TriStateCheckbox(
+            when (selected) {
+                all -> ToggleableState.On
+                emptySet<Long>() -> ToggleableState.Off
+                else -> ToggleableState.Indeterminate
+            },
+            { choice.picked = if (selected == all) emptySet() else all },
+            Modifier.semantics { contentDescription = "Выбрать все таблицы" }
+        )
+    }
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 6.dp))
 }

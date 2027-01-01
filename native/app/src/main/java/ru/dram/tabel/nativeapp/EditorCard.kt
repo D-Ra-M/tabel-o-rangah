@@ -2,16 +2,20 @@ package ru.dram.tabel.nativeapp
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,61 +46,91 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 
 private val labels = listOf("5", "4", "3", "2", "1", "О", "Н")
 
-private const val WIDE = 268
-private const val CELL_WIDTH = 56
-private const val COMPACT_COLUMNS = 4
-private const val GRADES = 5
-
 @Composable
 internal fun EditorCard(row: EditorRow, session: EditorSession, ui: EditorUi, shown: Boolean) {
-    val manager = LocalFocusManager.current
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Portrait(row, session, shown) { menu ->
-                ui.photoMenu = menu
-                ui.portrait = row
-            }
-            Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ParticipantName(row, session, Modifier.weight(1f))
-                    if (ui.selecting) {
-                        Checkbox(row.id in ui.selection, { ui.toggle(row.id) })
-                    } else if (session.activeRow == row.id) {
-                        IconButton(onClick = { manager.clearFocus() }) {
-                            Glyph(R.drawable.ic_check, Modifier.size(22.dp), label = "Готово: ${row.name}")
-                        }
-                    } else {
-                        IconButton(onClick = { ui.delete(setOf(row.id)) }) {
-                            Glyph(R.drawable.ic_trash, Modifier.size(19.dp), label = "Удалить ${row.name}")
-                        }
-                    }
-                }
-                Standings(row)
-            }
-        }
         BoxWithConstraints {
-            val width = maxWidth.value / LocalDensity.current.fontScale
-            val columns = if (width >= WIDE) labels.size else (width / CELL_WIDTH).toInt().coerceIn(2, COMPACT_COLUMNS)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                labels.indices.chunked(columns).forEach { group ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        group.forEach { index ->
-                            key(row.id, index) {
-                                Cell(row, session, index, Modifier.weight(1f))
-                            }
-                        }
+            val inline = fitsBesidePhoto(row, maxWidth)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParticipantHeader(row, session, ui, inline, shown)
+                if (!inline) Standings(row)
+                ScoreGrid(row, session, this@BoxWithConstraints.maxWidth)
+            }
+        }
+    }
+}
+
+@Composable
+private fun fitsBesidePhoto(row: EditorRow, width: Dp): Boolean {
+    val measure = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall
+    val badges = listOf(placeText(row), countText(row), scoreText(row))
+    val textWidth = badges.sumOf { measure.measure(it, style, maxLines = 1).size.width }
+    // Portrait, gap, badge padding and two minimum spaces.
+    val fixed = 76.dp + 9.dp + 30.dp + 12.dp
+    return with(LocalDensity.current) { textWidth.toDp() + fixed <= width }
+}
+
+@Composable
+private fun ParticipantHeader(row: EditorRow, session: EditorSession, ui: EditorUi, inline: Boolean, shown: Boolean) {
+    val manager = LocalFocusManager.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Portrait(row, session, shown) { menu ->
+            ui.photoMenu = menu
+            ui.portrait = row
+        }
+        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ParticipantName(row, session, Modifier.weight(1f))
+                if (ui.selecting) {
+                    Checkbox(row.id in ui.selection, { ui.toggle(row.id) })
+                } else if (session.activeRow == row.id) {
+                    IconButton(onClick = { manager.clearFocus() }) {
+                        Glyph(R.drawable.ic_check, Modifier.size(TabelStyle.buttonIcon), label = "Готово: ${row.name}")
+                    }
+                } else {
+                    IconButton(onClick = { ui.delete(setOf(row.id)) }) {
+                        Glyph(R.drawable.ic_trash, Modifier.size(TabelStyle.buttonIcon), label = "Удалить ${row.name}")
                     }
                 }
             }
+            if (inline) Standings(row)
         }
+    }
+}
+
+@Composable
+private fun ScoreGrid(row: EditorRow, session: EditorSession, width: Dp) {
+    val measure = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyLarge
+    val digits = measure.measure("9999", style, maxLines = 1).size.width
+    val minimum = with(LocalDensity.current) { ceil(digits.toDp().value).toInt() } + CELL_GAP * 2
+    val lines = remember(width, minimum) { editorLines(width.value.toInt(), minimum) }
+    lines.forEach { group ->
+        val separate = group.first == GRADE_COUNT
+        val top = if (separate) (GROUP_GAP - CELL_GAP * 2).dp else 0.dp
+        Row(Modifier.fillMaxWidth().padding(top = top), horizontalArrangement = Arrangement.spacedBy(CELL_GAP.dp)) {
+            group.forEach { index ->
+                if (index == GRADE_COUNT && !separate) Spacer(Modifier.width(CELL_GAP.dp))
+                key(row.id, index) {
+                    Cell(row, session, index, Modifier.weight(1f), group.first >= GRADE_COUNT)
+                }
+            }
+        }
+    }
+    if (session.activeRow == row.id && showAttendanceHint(lines, session.activeColumn)) {
+        Text("О — опоздание · Н — не был", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -137,12 +171,13 @@ private fun ParticipantName(row: EditorRow, session: EditorSession, modifier: Mo
 }
 
 @Composable
-private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: Modifier) {
+private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: Modifier, expanded: Boolean) {
     val colors = MaterialTheme.colorScheme
     val manager = LocalFocusManager.current
     var focus by remember { mutableStateOf(false) }
     val last = index == labels.lastIndex
-    val label = labels[index]
+    val description = cellDescription(index, labels[index])
+    val label = if (expanded) description else labels[index]
     val value = row.cells[index]
     BasicTextField(
         value = value,
@@ -150,11 +185,10 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
         modifier = modifier.onFocusChanged {
             focus = it.isFocused
             session.focus(row.id, index, focus)
-        }.semantics { contentDescription = "Оценка $label, ${row.name}" },
-        textStyle = MaterialTheme.typography.bodyMedium.copy(
+        }.semantics { contentDescription = "$description, ${row.name}" },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
             color = colors.onSurface,
-            textAlign = TextAlign.Center,
-            fontSize = if (value.length >= 4) 12.sp else 16.sp
+            textAlign = TextAlign.Center
         ),
         cursorBrush = SolidColor(colors.primary),
         singleLine = true,
@@ -170,7 +204,8 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     label,
-                    color = if (index >= GRADES) colors.error else colors.onSurfaceVariant,
+                    color = if (focus) colors.primary else colors.onSurfaceVariant,
+                    fontWeight = if (focus) FontWeight.Bold else FontWeight.Medium,
                     style = MaterialTheme.typography.labelSmall
                 )
                 Box(
@@ -179,7 +214,12 @@ private fun Cell(row: EditorRow, session: EditorSession, index: Int, modifier: M
                             if (focus) colors.primaryContainer else colors.surfaceVariant,
                             MaterialTheme.shapes.small
                         )
-                        .heightIn(min = 50.dp).padding(vertical = 6.dp),
+                        .border(
+                            if (focus) 2.dp else 1.dp,
+                            if (focus) colors.primary else colors.outline,
+                            MaterialTheme.shapes.small
+                        )
+                        .heightIn(min = 50.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (value.isEmpty() && !focus) Text("–", color = colors.onSurfaceVariant)
@@ -230,29 +270,35 @@ private fun Standings(row: EditorRow) {
         3 -> Color(0xFFFFD0AB) to Color(0xFF71390A)
         else -> colors.surfaceVariant to colors.onSurface
     }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
+    val shape = TabelStyle.badgeShape
     val highlight = if (medal in 1..3) Color.White.copy(alpha = .64f) else Color.Transparent
     val sheen = Brush.linearGradient(listOf(plate, highlight, plate))
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Text(
-            "№ " + (row.standing?.place ?: "–"),
+            placeText(row),
             Modifier.background(plate, shape).background(sheen, shape).padding(horizontal = 5.dp, vertical = 4.dp),
             color = ink,
-            fontSize = 12.sp
+            style = MaterialTheme.typography.bodySmall
         )
         Text(
-            "Оценок ${row.result.count}",
-            Modifier.weight(1f, fill = false).background(colors.surfaceVariant, shape)
+            countText(row),
+            Modifier.weight(1f).background(colors.surfaceVariant, shape)
                 .padding(horizontal = 5.dp, vertical = 4.dp),
             color = colors.onSurface,
             textAlign = TextAlign.Center,
-            fontSize = 12.sp
+            style = MaterialTheme.typography.bodySmall
         )
         Text(
-            "Баллы ${row.result.score}",
-            Modifier.background(colors.primaryContainer, shape).padding(horizontal = 5.dp, vertical = 4.dp),
+            scoreText(row),
+            Modifier.weight(1f).background(colors.primaryContainer, shape)
+                .padding(horizontal = 5.dp, vertical = 4.dp),
             color = colors.primary,
-            fontSize = 12.sp
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall
         )
     }
 }

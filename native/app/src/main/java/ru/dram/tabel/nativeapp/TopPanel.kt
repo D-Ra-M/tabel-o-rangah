@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -55,7 +54,7 @@ internal fun TopPanel(close: () -> Unit, body: @Composable () -> Unit) {
                             scope.launch { progress.snapTo(offset / size.height.coerceAtLeast(1)) }
                         }
                     },
-                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+                shape = TabelStyle.topPanelShape,
                 color = MaterialTheme.colorScheme.surface
             ) { Box(Modifier.padding(top = 12.dp)) { body() } }
         }

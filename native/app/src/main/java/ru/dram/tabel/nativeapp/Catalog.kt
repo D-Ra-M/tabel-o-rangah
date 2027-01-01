@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -41,17 +40,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.launch
 
 private const val GRID_UNITS = 6
-private const val ROW_HEIGHT = 84
 private const val DRAWER_FRACTION = .86f
-
-// When the width changes, the drawer takes the closest position, so a much wider sheet would open by itself.
-private const val DRAWER_WINDOW = 420
 
 @Composable
 internal fun Catalog(model: CatalogModel, prefs: Preferences, grid: LazyGridState) {
@@ -201,19 +197,37 @@ private fun Contents(
     }
 }
 
+internal val folderTopPadding = 10.dp
+internal val folderIconHeight = 43.dp
+internal val folderIconWidth = 56.dp
+internal val folderStartPadding = 12.dp
+internal val tileActionSize = 48.dp
+
+// The menu centre sits directly below the folder icon’s trailing edge.
+private val folderGridWidth = folderStartPadding + folderIconWidth + tileActionSize / 2
+
 @Composable
 private fun FolderStrip(list: List<Item>, layout: Layout, model: CatalogModel, ui: Browser, movable: Boolean) {
     val state = key(layout) { rememberSection(list.size, rememberLazyGridState()) }
     val rows = if (layout.grid || list.size == 1) 1 else 2
+    val rowHeight = with(LocalDensity.current) {
+        val name = MaterialTheme.typography.titleMedium.lineHeight.toDp()
+        val details = MaterialTheme.typography.bodySmall.lineHeight.toDp()
+        if (layout.grid) {
+            folderTopPadding + folderIconHeight + maxOf(tileActionSize, name)
+        } else {
+            20.dp + maxOf(tileActionSize, name + details)
+        }
+    }
     LazyHorizontalGrid(
         rows = GridCells.Fixed(rows),
         state = state,
-        modifier = Modifier.height(if (layout.grid) 110.dp else (rows * ROW_HEIGHT).dp),
+        modifier = Modifier.height(rowHeight * rows + 8.dp * (rows - 1)),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(list, key = { it.id }) { item ->
-            val width = if (layout.grid) 104.dp else 228.dp
+            val width = if (layout.grid) folderGridWidth else 244.dp
             Box(
                 Modifier.width(width).then(
                     if (!movable || model.gate.closed(item.id)) {
@@ -241,10 +255,7 @@ private fun Empty(page: Directory, query: String) {
 
 @Composable
 private fun FolderDrawer(model: CatalogModel, hide: () -> Unit) {
-    ModalDrawerSheet(
-        Modifier.widthIn(max = DRAWER_WINDOW.dp).fillMaxWidth(DRAWER_FRACTION),
-        drawerContainerColor = MaterialTheme.colorScheme.surface
-    ) {
+    ModalDrawerSheet(Modifier.fillMaxWidth(DRAWER_FRACTION), drawerContainerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.imePadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Heading("Папки") }

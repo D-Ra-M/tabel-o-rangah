@@ -175,9 +175,8 @@ internal class Transfer(
 
     private fun applyTableSettings(table: JSONObject, ids: List<Long>, prefs: MutableMap<String, Int>) {
         ids.forEach { id ->
-            if (table.has("lock")) {
-                val record = portableLock(JSONObject(table.getString("lock")))
-                db.locks().insertExtra(ExtraLock(-id, record))
+            table.optJSONObject("lock")?.let { record ->
+                db.locks().insertExtra(ExtraLock(-id, portableLock(record)))
             }
             table.readPoints(prefs, id)
         }

@@ -99,6 +99,7 @@ internal class EditorSession(
     var editing by mutableStateOf(false)
     private var focused by mutableStateOf<Pair<Long, Int>?>(null)
     val activeRow get() = focused?.first
+    val activeColumn get() = focused?.second
     private val names = linkedMapOf<EditorRow, String>()
     var added by mutableStateOf<Long?>(null)
     private var retry: (suspend () -> Unit)? = null
@@ -112,7 +113,7 @@ internal class EditorSession(
     }
 
     suspend fun load() {
-        points = Display(context).values.first().points(sheet.id)
+        points = context.catalog.data.first().points(sheet.id)
         original = db.withTransaction {
             val index = db.catalogRows()
             index.pending(sheet.id).forEach { grades.recover(it) }
@@ -152,7 +153,7 @@ internal class EditorSession(
     }
 
     fun input(row: EditorRow, index: Int, text: String) {
-        if (!validCell(text) || row.cells[index] == text || row !in original) return
+        if (!validCell(text) || row.cells[index] == text) return
         row.cells = row.cells.toMutableList().apply { set(index, text) }
         row.result = calculate(row.name, row.counts().values(), points)
         refresh()
@@ -190,7 +191,7 @@ internal class EditorSession(
             return
         }
         val name = value.trim()
-        if (name.isEmpty() || name == row.name || row !in original) return
+        if (name.isEmpty() || name == row.name) return
         dirty = true
         names[row] = name
         row.name = name
@@ -285,7 +286,6 @@ internal class EditorSession(
         dirty = true
         removed.forEach { it.photo?.let(thumbnails::discard) }
         pending.removeAll(removed.toSet())
-        names.keys.removeAll(removed.toSet())
         original = original.filterNot { it.id in ids }
         rows = rows.filterNot { it.id in ids }
         refresh()

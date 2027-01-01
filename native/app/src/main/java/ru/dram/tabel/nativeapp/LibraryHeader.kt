@@ -3,14 +3,12 @@
 package ru.dram.tabel.nativeapp
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,9 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 private fun windowHeightDp(): Int {
@@ -55,14 +51,12 @@ internal fun Hero(page: Directory, ui: Browser) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
+        CatalogTitle(
             if (ui.selected.isEmpty()) page.title else "Выбрано: " + ui.selected.size,
-            style = MaterialTheme.typography.headlineMedium,
-            fontSize = 31.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 2
+            Modifier,
+            large = true
         )
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -75,32 +69,31 @@ internal fun Header(
     compact: Boolean,
 ) {
     val page = model.directory
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PressIcon(onClick = {
-            ui.query = null
-            menu()
-        }) { Glyph(R.drawable.ic_menu, label = "Меню") }
-        if ((compact || windowHeightDp() < 470) && ui.query == null) {
-            Text(page.title, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleLarge)
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        if (navigate != null) PressIcon(onClick = navigate) { Glyph(R.drawable.ic_back, label = "Назад") }
-        if (page.folder != null) {
-            PressIcon(onClick = { model.open(null) }) { Glyph(R.drawable.ic_home, label = "На главную") }
-        }
-        if (!page.bin) {
-            PressIcon(onClick = { ui.name(true) }) {
-                Glyph(R.drawable.ic_new_folder, label = "Создать папку")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = compactNavigation(maxWidth.value.toInt(), LocalDensity.current.fontScale, navigate != null)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (narrow && navigate != null) {
+                PressIcon(onClick = navigate) { Glyph(R.drawable.ic_back, label = "Назад") }
+            } else {
+                PressIcon(onClick = {
+                    ui.query = null
+                    menu()
+                }) { Glyph(R.drawable.ic_menu, label = "Меню") }
             }
+            if ((compact || windowHeightDp() < 470) && ui.query == null) {
+                CatalogTitle(page.title, Modifier.weight(1f), large = false)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (!narrow) DirectActions(model, ui, navigate)
+            PressIcon(onClick = {
+                ui.everywhere = page.folder == null
+                ui.query = if (ui.query == null) "" else null
+            }) {
+                Glyph(R.drawable.ic_search, label = if (ui.query == null) "Поиск" else "Закрыть поиск")
+            }
+            Exchange(model, ui, if (narrow) menu else null)
         }
-        PressIcon(onClick = {
-            ui.everywhere = page.folder == null
-            ui.query = if (ui.query == null) "" else null
-        }) {
-            Glyph(R.drawable.ic_search, label = "Поиск")
-        }
-        Exchange(model, ui)
     }
     ui.query?.let {
         SearchField(ui, page)
@@ -109,19 +102,18 @@ internal fun Header(
 
 @Composable
 internal fun CreateButton(model: CatalogModel, ui: Browser) {
-    val presses = androidx.compose.runtime.remember {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
-        Button(
-            { ui.name(false) },
-            Modifier.height(55.dp).pressFeedback(presses),
-            interactionSource = presses,
-            enabled = !model.busy,
-            shape = RoundedCornerShape(23.dp)
-        ) {
-            Glyph(R.drawable.ic_edit, modifier = Modifier.padding(end = 9.dp))
-            Text("Создать")
-        }
+        PrimaryAction("Создать", R.drawable.ic_edit, !model.busy) { ui.name(false) }
+    }
+}
+
+@Composable
+private fun DirectActions(model: CatalogModel, ui: Browser, navigate: (() -> Unit)?) {
+    if (navigate != null) PressIcon(onClick = navigate) { Glyph(R.drawable.ic_back, label = "Назад") }
+    if (model.directory.folder != null) {
+        PressIcon(onClick = { model.open(null) }) { Glyph(R.drawable.ic_home, label = "На главную") }
+    }
+    if (!model.directory.bin) {
+        PressIcon(onClick = { ui.name(true) }) { Glyph(R.drawable.ic_new_folder, label = "Создать папку") }
     }
 }
