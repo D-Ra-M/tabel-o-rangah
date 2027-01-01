@@ -24,4 +24,6 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs "$apk" | grep -F "certificate SHA-256 digest: $SIGNER"
           "$tools/aapt" dump badging "$apk" | grep -F "package: name='ru.dram.tabel.nativeapp.video' versionCode='$code' versionName='$version'"
-          gh release create "v$version" "$apk" --target "$GITHUB_SHA" --title "Табель о рангах $version" --notes-file native/RELEASE.md --latest
+          archive="downloads/Tabel-$version.zip"
+          zip -jq "$archive" "$apk"
+          gh release create "v$version" "$apk" "$archive" --target "$GITHUB_SHA" --title "Табель о рангах $version" --notes-file native/RELEASE.md --latest
